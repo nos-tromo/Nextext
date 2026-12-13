@@ -6,6 +6,7 @@ import { PURPOSE_SCOPE } from '../../api/client'
 import { purposeRequired, useAppConfig } from '../../hooks/useAppConfig'
 import { useOwnerJobStream } from '../../hooks/useOwnerJobStream'
 import { useRetryOnPurpose } from '../../hooks/useRetryOnPurpose'
+import { AppHelp } from '../../help/AppHelp'
 import { MediaPanel } from '../player/MediaPanel'
 import { useMediaPlayerStore } from '../../lib/mediaPlayerStore'
 import { useWhoami } from '../../hooks/useWhoami'
@@ -81,6 +82,7 @@ export function Shell({ children }: { children: ReactNode }) {
         headerActions={
           <PurposeBar scope={PURPOSE_SCOPE} required={purposeRequired(config)} labels={purposeLabels} />
         }
+        help={<AppHelp />}
       >
         <div
           data-testid="shell-canvas"

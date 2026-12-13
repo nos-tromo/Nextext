@@ -45,6 +45,10 @@ export const de: Strings = {
   'purpose.error_header': 'Zusammen zu lang zum Senden. Bitte kürzen Sie eines der Felder.',
   'purpose.error_empty': 'Bitte geben Sie ein Aktenzeichen oder eine Begründung an.',
 
+  // help (die Anleitung selbst: src/help/de.md)
+  'help.title': 'Anleitung',
+  'help.close': 'Schließen',
+
   // page
   'page.title': 'Audio- und Videoanalyse',
   'page.caption': 'Transkription, Keyframe-Extraktion, Übersetzung und Analyse',

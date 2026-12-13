@@ -42,6 +42,10 @@ export const en = {
   'purpose.error_header': 'Too long to send together. Shorten one of the fields.',
   'purpose.error_empty': 'Enter a case reference or a reason.',
 
+  // help (the guide itself: src/help/en.md)
+  'help.title': 'User guide',
+  'help.close': 'Close',
+
   // page
   'page.title': 'Audio & Video Analysis',
   'page.caption': 'Transcription, keyframe extraction, translation, face detection, and analysis',

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Shell } from './Shell'
 import { LanguageContext } from '../../i18n/LanguageContext'
@@ -201,5 +201,24 @@ describe('Shell media player', () => {
     )
     const canvas = container.querySelector('[data-testid="shell-canvas"]')
     expect(canvas?.className).toContain('md:pr-')
+  })
+})
+
+describe('Shell user guide', () => {
+  it('opens from the header, and Escape closes it without closing the player behind it', async () => {
+    stubJobs([])
+    mountShell()
+    act(() =>
+      useMediaPlayerStore
+        .getState()
+        .open({ jobId: 'j1', fileName: 'clip.mp4', mediaUrl: '/m' }),
+    )
+    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'User guide' }))
+    const guide = screen.getByRole('dialog', { name: 'User guide' })
+    expect(within(guide).getByRole('heading', { name: 'What is Nextext for?' })).toBeInTheDocument()
+
+    fireEvent.keyDown(guide, { key: 'Escape' })
+    expect(guide).not.toBeInTheDocument()
+    expect(useMediaPlayerStore.getState().session).not.toBeNull()
   })
 })
