@@ -195,7 +195,7 @@ export const en = {
   'jobs.download_all': 'Download all jobs',
   'jobs.downloading': 'Downloading…',
   'jobs.no_completed_yet': 'No completed jobs yet',
-  'jobs.combined_jsonl': 'Combined JSONL (docint)',
+  'jobs.combined_jsonl': 'Combined JSONL (Document Intelligence)',
   'jobs.full_batch_zip': 'Full batch (ZIP)',
   'jobs.clear': 'Clear jobs',
   'jobs.clearing': 'Clearing…',

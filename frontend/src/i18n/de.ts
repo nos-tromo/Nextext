@@ -198,7 +198,7 @@ export const de: Strings = {
   'jobs.download_all': 'Alle Aufträge herunterladen',
   'jobs.downloading': 'Wird heruntergeladen…',
   'jobs.no_completed_yet': 'Noch keine abgeschlossenen Aufträge',
-  'jobs.combined_jsonl': 'Kombinierte JSONL (docint)',
+  'jobs.combined_jsonl': 'Kombinierte JSONL (Document Intelligence)',
   'jobs.full_batch_zip': 'Gesamter Batch (ZIP)',
   'jobs.clear': 'Aufträge löschen',
   'jobs.clearing': 'Wird gelöscht…',

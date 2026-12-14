@@ -28,10 +28,10 @@ AI models produce the results.
 
 | Field | Meaning |
 |---|---|
-| **Transcribe** | writes down the speech in its original language |
-| **Transcribe & translate** | also translates the text; both stand side by side |
-| **Source language (data)** | the language of the recording. With **Detect language**, Nextext works it out itself. |
-| **Target language (translate)** | the language of the translation. It only counts when you translate. If it is the same as the source language, there is no translation. |
+| **Transcribe** | Writes down the speech in its original language |
+| **Transcribe & translate** | Also translates the text; both stand side by side |
+| **Source language (data)** | The language of the recording. With **Detect language**, Nextext works it out itself. |
+| **Target language (translate)** | The language of the translation. It only counts when you translate. If it is the same as the source language, there is no translation. |
 
 If you know the language of the recording, choose it. This helps with recordings
 that are short or hard to understand.
@@ -43,12 +43,12 @@ longer.
 
 | Analysis | What it gives you |
 |---|---|
-| **Detect speakers** | tells the voices apart and numbers them (`Speaker 1`, `Speaker 2`). It does not know names. It is already on. |
-| **Keyframes** | single pictures from a video, usually with a short description |
-| **Faces** | which faces can be seen in a video and when, also without names. The button is missing if your administrators have not switched the function on. |
-| **Word analysis** | frequent words, a word cloud, and names, places and other entities |
-| **Hate speech** | passages in which someone degrades people for the group they belong to. Quotes and reports about hate should not be flagged. |
-| **Summary** | a short text about the content. With **Keyframes**, it also covers what can be seen. |
+| **Detect speakers** | Tells the voices apart and numbers them (`Speaker 1`, `Speaker 2`). It does not know names. It is already on. |
+| **Keyframes** | Single pictures from a video, usually with a short description |
+| **Faces** | Which faces can be seen in a video and when, also without names. The button is missing if your administrators have not switched the function on. |
+| **Word analysis** | Frequent words, a word cloud, and names, places and other entities |
+| **Hate speech** | Passages in which someone degrades people for the group they belong to. Quotes and reports about hate should not be flagged. |
+| **Summary** | A short text about the content. With **Keyframes**, it also covers what can be seen. |
 
 When you translate, **Word analysis** and **Summary** are based on the translated
 text, **Hate speech** on the original.
@@ -60,10 +60,10 @@ The newest jobs are at the top. Below the bar you see how far a job is.
 | What it says | Meaning |
 |---|---|
 | **Waiting…** | Other jobs come first. |
-| a step with a percentage | The job is running. |
+| A step with a percentage | The job is running. |
 | **Done** | The results are there. |
 | “Skipped” with a reason | There was nothing to write down. Pictures and faces of a video may still be there. |
-| a red warning sign with a reason | The job has failed. |
+| A red warning sign with a reason | The job has failed. |
 
 The bin icon of a job (**Remove**) deletes it at once and without asking, even
 while it is running. With the bin above the list (**Clear jobs**) you delete all
@@ -76,13 +76,13 @@ A tab only appears when there is something in it:
 
 | Tab | Content |
 |---|---|
-| **Transcript** | the text with times and, depending on the job, speakers and the translation |
-| **Visual context** | what the video showed at certain moments |
-| **Faces** | a picture per person or face, and the moments at which it can be seen |
-| **Summary** | the summary |
-| **Words**, **Word Cloud** | the most frequent words as a list and as a picture |
-| **Entities** | names, places and the like, with how often they occur |
-| **Hate Speech** | flagged passages with a category, how certain the assessment is, and a reason |
+| **Transcript** | The text with times and, depending on the job, speakers and the translation |
+| **Visual context** | What the video showed at certain moments |
+| **Faces** | A picture per person or face, and the moments at which it can be seen |
+| **Summary** | The summary |
+| **Words**, **Word Cloud** | The most frequent words as a list and as a picture |
+| **Entities** | Names, places and the like, with how often they occur |
+| **Hate Speech** | Flagged passages with a category, how certain the assessment is, and a reason |
 
 ## Playing the recording
 
@@ -98,9 +98,9 @@ A tab only appears when there is something in it:
 - The download icon with an arrow next to the tabs downloads the open tab, for
   example as a table or as text.
 - **Download all (.zip)** saves all results of this job.
-- Above the job list you find **Download all jobs**. **Full batch (ZIP)** holds the
-  results of all finished jobs, **Combined JSONL (docint)** their transcripts in
-  one file for importing into docint.
+- Above the job list you find **Download all jobs**. **Full batch (ZIP)** holds
+  the results of all finished jobs, **Combined JSONL (Document Intelligence)**
+  their transcripts in one file for importing into Document Intelligence.
 
 ## Stating a purpose
 

@@ -1,146 +1,156 @@
-## Wofür ist Nextext?
+## Überblick
 
-Nextext schreibt Audio- und Videodateien mit. Auf Wunsch übersetzt es den Text,
-beschreibt die Bilder eines Videos, fasst zusammen und wertet aus. Die
-Ergebnisse erstellen KI-Modelle.
+Nextext transkribiert Audio- und Videodateien. Auf Wunsch wird der Text
+zusätzlich übersetzt, zusammengefasst und ausgewertet. Bei Videos lassen sich
+außerdem die Bildinhalte beschreiben. Alle Ergebnisse werden von KI-Modellen
+erstellt.
 
 ## Erste Schritte
 
-1. Ziehen Sie Ihre Dateien in das Feld **Audio- oder Videodateien hochladen**,
-   oder klicken Sie darauf und wählen Sie sie aus.
-2. Wählen Sie unter **Aufgabe**, ob Nextext nur mitschreiben oder auch übersetzen
-   soll.
-3. Schalten Sie die Auswertungen ein, die Sie brauchen.
-4. Klicken Sie auf **Starten**. Jede Datei wird ein eigener Auftrag und erscheint
-   weiter unten unter **Aufträge**.
-5. Ist ein Auftrag fertig, öffnen Sie ihn mit dem Pfeil (**Ergebnisse
-   anzeigen**).
+1. Ziehen Sie Ihre Dateien in das Feld **Audio- oder Videodateien hochladen**
+   oder klicken Sie darauf, um sie auszuwählen.
+2. Legen Sie unter **Aufgabe** fest, ob die Aufnahme nur transkribiert oder auch
+   übersetzt werden soll.
+3. Schalten Sie die gewünschten Auswertungen ein.
+4. Klicken Sie auf **Starten**. Für jede Datei wird ein eigener Auftrag
+   angelegt, der weiter unten unter **Aufträge** erscheint.
+5. Öffnen Sie einen fertigen Auftrag über den Pfeil (**Ergebnisse anzeigen**).
 
 ## Dateien hochladen
 
-- Welche Formate möglich sind, steht im Feld. Zu große Dateien lehnt die App ab.
-- Lassen Sie die Seite offen, solange auf dem Knopf **Wird übermittelt…** steht.
-  Danach können Sie sie schließen: Die Aufträge laufen weiter.
+- Die unterstützten Formate sind im Feld angegeben. Zu große Dateien werden
+  abgelehnt.
+- Lassen Sie die Seite geöffnet, solange auf der Schaltfläche **Wird
+  übermittelt…** steht. Danach können Sie sie schließen. Die Aufträge laufen
+  weiter.
 - Nach dem Start bleiben die Dateien ausgewählt. Klicken Sie auf **Alle
-  entfernen**, bevor Sie neue hinzufügen, sonst laufen die alten noch einmal.
+  entfernen**, bevor Sie weitere Dateien hinzufügen. Andernfalls werden die
+  bisherigen Dateien erneut verarbeitet.
 
 ## Aufgabe und Sprachen
 
-| Feld | Bedeutung |
+| Einstellung | Bedeutung |
 |---|---|
-| **Transkribieren** | schreibt das Gesprochene in der Originalsprache mit |
-| **Transkribieren & Übersetzen** | übersetzt den Text zusätzlich; beide stehen nebeneinander |
-| **Ausgangssprache (Daten)** | die Sprache der Aufnahme. Steht hier **Sprache erkennen**, bestimmt Nextext sie selbst. |
-| **Zielsprache (Übersetzung)** | die Sprache der Übersetzung. Sie zählt nur, wenn übersetzt wird. Ist sie gleich der Ausgangssprache, entfällt die Übersetzung. |
+| **Transkribieren** | Das Gesprochene wird in der Originalsprache verschriftlicht. |
+| **Transkribieren & Übersetzen** | Der Text wird zusätzlich übersetzt. Original und Übersetzung stehen nebeneinander. |
+| **Ausgangssprache (Daten)** | Hier wählen Sie die Sprache der Aufnahme. Bei **Sprache erkennen** wird sie automatisch ermittelt. |
+| **Zielsprache (Übersetzung)** | Hier wählen Sie die Sprache der Übersetzung. Die Einstellung wirkt sich nur aus, wenn übersetzt wird. Stimmt sie mit der Ausgangssprache überein, entfällt die Übersetzung. |
 
-Kennen Sie die Sprache der Aufnahme, wählen Sie sie aus. Das hilft bei kurzen
-oder schlecht verständlichen Aufnahmen.
+Ist Ihnen die Sprache der Aufnahme bekannt, wählen Sie sie aus. Das ist vor
+allem bei kurzen oder schwer verständlichen Aufnahmen hilfreich.
 
 ## Zusätzliche Auswertungen
 
-Ein Klick schaltet eine Auswertung ein oder aus. Jede verlängert die
-Bearbeitung.
+Mit einem Klick schalten Sie eine Auswertung ein oder aus. Jede Auswertung
+verlängert die Bearbeitungszeit.
 
-| Auswertung | Was sie liefert |
+| Auswertung | Ergebnis |
 |---|---|
-| **Sprechererkennung** | trennt die Stimmen und nummeriert sie (`Speaker 1`, `Speaker 2`). Namen kennt sie nicht. Sie ist schon eingeschaltet. |
-| **Keyframes** | Einzelbilder aus einem Video, in der Regel mit einer kurzen Beschreibung |
-| **Gesichter** | welche Gesichter in einem Video wann zu sehen sind, ebenfalls ohne Namen. Der Knopf fehlt, wenn die Administration die Funktion nicht eingeschaltet hat. |
-| **Wortanalyse** | häufige Wörter, eine Wörterwolke sowie Namen, Orte und andere Entitäten |
-| **Hatespeech** | Stellen, an denen jemand Menschen wegen ihrer Gruppenzugehörigkeit abwertet. Zitate und Berichte über Hass sollen nicht markiert werden. |
-| **Zusammenfassung** | ein kurzer Text über den Inhalt. Mit **Keyframes** fließt auch ein, was zu sehen ist. |
+| **Sprechererkennung** | Die Stimmen werden unterschieden und nummeriert (`Speaker 1`, `Speaker 2`), jedoch nicht namentlich zugeordnet. Diese Auswertung ist bereits eingeschaltet. |
+| **Keyframes** | Aus dem Video werden Einzelbilder entnommen und in der Regel kurz beschrieben. |
+| **Gesichter** | Es wird erfasst, welche Gesichter wann im Video zu sehen sind, ebenfalls ohne Namen. Die Schaltfläche erscheint nur, wenn die Administration die Funktion eingeschaltet hat. |
+| **Wortanalyse** | Häufige Wörter werden als Liste und als Wörterwolke dargestellt. Zusätzlich werden Namen, Orte und andere Entitäten aufgeführt. |
+| **Hatespeech** | Es werden Stellen markiert, an denen Menschen wegen ihrer Gruppenzugehörigkeit herabgewürdigt werden. Zitate und Berichte über Hass sollen nicht markiert werden. |
+| **Zusammenfassung** | Der Inhalt wird in einem kurzen Text zusammengefasst. Zusammen mit **Keyframes** werden auch die Bildinhalte berücksichtigt. |
 
-Bei einer Übersetzung beruhen **Wortanalyse** und **Zusammenfassung** auf dem
-übersetzten Text, **Hatespeech** auf dem Original.
+Wird der Text übersetzt, beruhen **Wortanalyse** und **Zusammenfassung** auf der
+Übersetzung, **Hatespeech** dagegen auf dem Original.
 
 ## Aufträge und Status
 
-Die neuesten Aufträge stehen oben. Unter dem Balken sehen Sie, wie weit ein
-Auftrag ist. Die Namen der Arbeitsschritte erscheinen auf Englisch.
+Die neuesten Aufträge stehen oben. Unter dem Fortschrittsbalken sehen Sie den
+aktuellen Stand. Die Arbeitsschritte sind auf Englisch bezeichnet.
 
-| Was dort steht | Bedeutung |
+| Anzeige | Bedeutung |
 |---|---|
-| **Wartet…** | Andere Aufträge sind vorher dran. |
-| ein Arbeitsschritt mit Prozentzahl | Der Auftrag läuft. |
-| **Fertig** | Die Ergebnisse sind da. |
-| „Übersprungen“ mit Grund | Es gab nichts mitzuschreiben. Bilder und Gesichter eines Videos können trotzdem vorliegen. |
-| ein rotes Warnzeichen mit Grund | Der Auftrag ist fehlgeschlagen. |
+| **Wartet…** | Andere Aufträge werden zuerst bearbeitet. |
+| Arbeitsschritt mit Prozentangabe | Der Auftrag wird bearbeitet. |
+| **Fertig** | Die Ergebnisse liegen vor. |
+| „Übersprungen“ mit Begründung | Es wurde kein transkribierbarer Inhalt gefunden. Bei Videos können dennoch Bilder und Gesichter vorhanden sein. |
+| Rotes Warnsymbol mit Begründung | Der Auftrag ist fehlgeschlagen. |
 
-Das Papierkorbsymbol eines Auftrags (**Entfernen**) löscht ihn sofort und ohne
-Rückfrage, auch wenn er noch läuft. Mit dem Papierkorb über der Liste
-(**Aufträge löschen**) löschen Sie nach einer Rückfrage alle Aufträge oder nur
-die beendeten, auch die fehlgeschlagenen. Mit einem Auftrag verschwinden die
-hochgeladene Datei und alle Ergebnisse.
+Über das Papierkorbsymbol eines Auftrags (**Entfernen**) löschen Sie ihn sofort
+und ohne Rückfrage, auch während der Bearbeitung. Über das Papierkorbsymbol
+oberhalb der Liste (**Aufträge löschen**) löschen Sie nach einer Rückfrage
+entweder alle Aufträge oder nur die beendeten, einschließlich der
+fehlgeschlagenen. Mit einem Auftrag werden auch die hochgeladene Datei und alle
+Ergebnisse gelöscht.
 
 ## Ergebnisse ansehen
 
-Ein Reiter erscheint nur, wenn es dazu etwas gibt:
+Es werden nur die Reiter angezeigt, für die Ergebnisse vorliegen:
 
 | Reiter | Inhalt |
 |---|---|
-| **Transkript** | der Text mit Zeiten, je nach Auftrag mit Sprecher und Übersetzung |
-| **Visueller Kontext** | was das Video zu einzelnen Zeitpunkten zeigte |
-| **Gesichter** | ein Bild je Person oder Gesicht und die Zeitpunkte, an denen es zu sehen ist |
-| **Zusammenfassung** | die Zusammenfassung |
-| **Wörter**, **Wörterwolke** | die häufigsten Wörter als Liste und als Bild |
-| **Entitäten** | Namen, Orte und Ähnliches mit ihrer Häufigkeit |
-| **Hatespeech** | markierte Stellen mit Kategorie, Sicherheit der Einschätzung und Begründung |
+| **Transkript** | Text mit Zeitangaben, je nach Auftrag mit Sprecherangabe und Übersetzung |
+| **Visueller Kontext** | Beschreibung der Bildinhalte zu einzelnen Zeitpunkten des Videos |
+| **Gesichter** | Ein Bild je Person oder Gesicht mit Angabe der Zeitpunkte im Video |
+| **Zusammenfassung** | Kurzer Text über den Inhalt |
+| **Wörter**, **Wörterwolke** | Häufigste Wörter als Liste und als Grafik |
+| **Entitäten** | Namen, Orte und ähnliche Angaben mit ihrer Häufigkeit |
+| **Hatespeech** | Markierte Stellen mit Kategorie, Sicherheit der Einschätzung und Begründung |
 
 ## Aufnahme abspielen
 
-1. Klicken Sie im Ergebnis auf das Abspielsymbol (**Player öffnen**) oder auf eine
-   Zeit im Reiter **Transkript**, **Visueller Kontext** oder **Gesichter**. Bei
-   einer Zeit springt die Aufnahme an diese Stelle.
-2. Lesen Sie mit: Die laufende Stelle ist hervorgehoben, und der Text rückt mit.
-   Blättern Sie selbst, hält das Mitrücken an. Ein Klick auf eine Zeit setzt es
+1. Klicken Sie im Ergebnis auf das Wiedergabesymbol (**Player öffnen**). Um an
+   einer bestimmten Stelle zu beginnen, klicken Sie im Reiter **Transkript**,
+   **Visueller Kontext** oder **Gesichter** auf die gewünschte Zeitangabe.
+2. Lesen Sie während der Wiedergabe mit. Die aktuelle Stelle ist hervorgehoben
+   und der Text läuft automatisch mit. Sobald Sie selbst scrollen, hält der
+   automatische Bildlauf an. Mit einem Klick auf eine Zeitangabe setzen Sie ihn
    fort.
-3. Schließen Sie den Player mit dem Kreuz oder der Esc-Taste.
+3. Schließen Sie den Player über das Kreuz oder mit der Esc-Taste.
 
 ## Ergebnisse herunterladen
 
-- Das Downloadsymbol mit Pfeil neben den Reitern lädt den offenen Reiter herunter,
-  zum Beispiel als Tabelle oder Text.
-- **Alles herunterladen (.zip)** speichert alle Ergebnisse dieses Auftrags.
-- Über der Auftragsliste steht **Alle Aufträge herunterladen**. **Gesamter Batch
-  (ZIP)** enthält die Ergebnisse aller fertigen Aufträge, **Kombinierte JSONL
-  (docint)** ihre Transkripte in einer Datei für den Datenimport in docint.
+- Das Downloadsymbol mit Pfeil neben den Reitern lädt den Inhalt des geöffneten
+  Reiters herunter, zum Beispiel als Tabelle oder Text.
+- **Alles herunterladen (.zip)** lädt alle Ergebnisse des Auftrags herunter.
+- **Alle Aufträge herunterladen** oberhalb der Auftragsliste bietet zwei
+  Formate: **Gesamter Batch (ZIP)** enthält die Ergebnisse aller fertigen
+  Aufträge, **Kombinierte JSONL (Document Intelligence)** die Transkripte in
+  einer gemeinsamen Datei für den Datenimport in Document Intelligence.
 
-## Den Zweck angeben
+## Zweck angeben
 
-Oben in der Kopfzeile geben Sie an, wofür Sie die App benutzen:
+In der Kopfzeile geben Sie an, zu welchem Zweck Sie Nextext nutzen:
 
 1. Klicken Sie auf **Kein Zweck angegeben** oder **Zweck erforderlich**.
-2. Tragen Sie ein **Aktenzeichen**, eine **Begründung** oder beides ein.
+2. Geben Sie ein **Aktenzeichen**, eine **Begründung** oder beides ein.
 3. Klicken Sie auf **Speichern**.
 
-Der Zweck gilt für alles, was Sie danach in Nextext tun, und wird dabei
-protokolliert. Ein Auftrag behält den Zweck, der beim Start angegeben war. Ändern
-Sie ihn deshalb, bevor Sie Dateien zu einer anderen Sache starten. Steht dort
-**Zweck erforderlich**, fragt die App danach, sobald eine Aktion ihn braucht.
+Der Zweck gilt für alle nachfolgenden Aktionen in Nextext und wird mit ihnen
+protokolliert. Für einen Auftrag gilt der Zweck, der beim Start angegeben war.
+Passen Sie die Angabe daher an, bevor Sie Aufträge zu einem anderen Vorgang
+starten. Wird **Zweck erforderlich** angezeigt, werden Sie bei Aktionen, die
+eine Angabe voraussetzen, dazu aufgefordert.
 
-## Gut zu wissen
+## Hinweise zur Nutzung
 
-- Prüfen Sie die Ergebnisse an der Aufnahme, bevor Sie sich darauf stützen. Die
-  KI-Modelle verhören sich, zum Beispiel bei Namen, Zahlen und Dialekten. Auch
-  Sprecher, Gesichter und Markierungen können falsch zugeordnet sein.
-- Fehlt der Reiter **Hatespeech**, obwohl Sie die Auswertung gewählt haben, wurde
-  nichts markiert. Das beweist nicht, dass nichts vorkommt.
-- Nextext ist keine Ablage. Aufträge bleiben, bis Sie sie löschen oder der Dienst
-  neu startet, zum Beispiel bei einem Update. Laden Sie herunter, was Sie
-  behalten wollen.
-- Löschen Sie Aufträge, die Sie nicht mehr brauchen.
+- Gleichen Sie die Ergebnisse mit der Aufnahme ab, bevor Sie sich darauf
+  stützen. KI-Modelle machen Fehler, insbesondere bei Namen, Zahlen und
+  Dialekten. Auch Sprecher, Gesichter und Markierungen können falsch zugeordnet
+  sein.
+- Fehlt der Reiter **Hatespeech**, obwohl Sie die Auswertung eingeschaltet
+  haben, wurde keine Stelle markiert. Das ist kein Nachweis dafür, dass die
+  Aufnahme keine Hassrede enthält.
+- Nextext ist nicht zur dauerhaften Ablage vorgesehen. Aufträge bleiben
+  erhalten, bis Sie sie löschen oder der Dienst neu gestartet wird, zum Beispiel
+  bei einem Update. Laden Sie Ergebnisse, die Sie weiterhin benötigen,
+  rechtzeitig herunter.
+- Löschen Sie Aufträge, die Sie nicht mehr benötigen.
 
-## Wenn etwas nicht klappt
+## Hilfe bei Problemen
 
-| Was Sie sehen | Was Sie tun können |
+| Problem | Lösung |
 |---|---|
-| **Starten** lässt sich nicht anklicken | Es ist keine Datei ausgewählt, oder eine Datei ist zu groß. |
+| **Starten** lässt sich nicht anklicken | Es ist keine Datei ausgewählt oder eine Datei ist zu groß. Prüfen Sie Ihre Auswahl. |
 | „Datei konnte nicht dekodiert werden“ | Prüfen Sie, ob sich die Datei auf Ihrem Rechner abspielen lässt, oder wandeln Sie sie in ein anderes Format um. |
-| „Ein Modelldienst (Inferenz) war nicht erreichbar.“ | Starten Sie die Datei später noch einmal. |
-| „Diese Datei kann im Browser nicht abgespielt werden.“ | Spielen Sie Ihre Originaldatei auf dem Rechner ab. Die Ergebnisse sind davon nicht betroffen. |
-| „Ihre Anmeldung ist abgelaufen“ | Laden Sie die Seite neu und melden Sie sich an. Ihre Aufträge sind noch da. |
-| Ihre Aufträge sind verschwunden | Der Dienst wurde neu gestartet. Starten Sie die Dateien noch einmal. |
+| „Ein Modelldienst (Inferenz) war nicht erreichbar.“ | Starten Sie den Auftrag für diese Datei später erneut. |
+| „Diese Datei kann im Browser nicht abgespielt werden.“ | Spielen Sie die Originaldatei auf Ihrem Rechner ab. Die Ergebnisse sind davon nicht betroffen. |
+| „Ihre Anmeldung ist abgelaufen“ | Laden Sie die Seite neu und melden Sie sich erneut an. Ihre Aufträge bleiben erhalten. |
+| Die Aufträge werden nicht mehr angezeigt | Der Dienst wurde neu gestartet. Laden Sie die Dateien erneut hoch und starten Sie die Aufträge neu. |
 
-Kommen Sie nicht weiter, wenden Sie sich an den Support. Den Kontakt finden Sie
-auf der Startseite unter **Problem melden**. Zur Startseite kommen Sie oben
-links über **Übersicht**.
+Besteht das Problem weiterhin, wenden Sie sich an den Support. Die
+Kontaktmöglichkeit finden Sie auf der Startseite unter **Problem melden**. Zur
+Startseite gelangen Sie oben links über **Übersicht**.
