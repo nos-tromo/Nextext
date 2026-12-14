@@ -24,14 +24,14 @@ describe('BatchDownloadMenu', () => {
   it('opens the menu with both options when jobs are available', () => {
     render(<BatchDownloadMenu completedCount={2} />)
     fireEvent.click(screen.getByRole('button', { name: /Download all jobs/ }))
-    expect(screen.getByRole('menuitem', { name: 'Combined JSONL (docint)' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Combined JSONL (Document Intelligence)' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Full batch (ZIP)' })).toBeInTheDocument()
   })
 
   it('downloads the combined JSONL when that option is chosen', async () => {
     render(<BatchDownloadMenu completedCount={2} />)
     fireEvent.click(screen.getByRole('button', { name: /Download all jobs/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Combined JSONL (docint)' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Combined JSONL (Document Intelligence)' }))
     await waitFor(() => expect(mockedDownload).toHaveBeenCalledWith('docint.jsonl', 'nextext_docint.jsonl'))
   })
 
@@ -46,7 +46,7 @@ describe('BatchDownloadMenu', () => {
     mockedDownload.mockRejectedValueOnce(new Error('no jobs to download'))
     render(<BatchDownloadMenu completedCount={1} />)
     fireEvent.click(screen.getByRole('button', { name: /Download all jobs/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Combined JSONL (docint)' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Combined JSONL (Document Intelligence)' }))
     await waitFor(() =>
       expect(
         screen.getByText('Something went wrong. Please try again or contact support.'),

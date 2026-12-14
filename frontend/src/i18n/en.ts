@@ -42,6 +42,10 @@ export const en = {
   'purpose.error_header': 'Too long to send together. Shorten one of the fields.',
   'purpose.error_empty': 'Enter a case reference or a reason.',
 
+  // help (the guide itself: src/help/en.md)
+  'help.title': 'User guide',
+  'help.close': 'Close',
+
   // page
   'page.title': 'Audio & Video Analysis',
   'page.caption': 'Transcription, keyframe extraction, translation, face detection, and analysis',
@@ -191,7 +195,7 @@ export const en = {
   'jobs.download_all': 'Download all jobs',
   'jobs.downloading': 'Downloading…',
   'jobs.no_completed_yet': 'No completed jobs yet',
-  'jobs.combined_jsonl': 'Combined JSONL (docint)',
+  'jobs.combined_jsonl': 'Combined JSONL (Document Intelligence)',
   'jobs.full_batch_zip': 'Full batch (ZIP)',
   'jobs.clear': 'Clear jobs',
   'jobs.clearing': 'Clearing…',
