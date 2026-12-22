@@ -156,6 +156,13 @@ printed only when that section is chosen. The case reference in the header of
 every page is the one stated as the request's purpose; the labels follow
 `RESPONSE_LANGUAGE`.
 
+`POST /jobs/batch/reports.zip` takes the same request and returns one such
+report for each of the caller's completed jobs, as a ZIP. The title and sections
+apply to all of them. A job with a result for none of the sections still gets
+its report, whose status rows say why, so no file is missing without a word. The
+reports are made one after the other, and no further one once the client has
+gone.
+
 `nextext/api/report.py` builds escaped HTML and `nextext/core/pdf.py` paginates
 it with WeasyPrint, which may load `data:` URIs only. WeasyPrint needs Pango and
 fonts, which the backend image installs; on a machine without them the report

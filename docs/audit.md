@@ -37,6 +37,7 @@ stream played with a grant, those of the request the grant was issued to.
 | `GET /api/v1/jobs/{id}/artifacts/{name}` | `disclose` / `artifact.download` | the job | `recipient="download:<format>"` (`csv`, `xlsx`, `txt`, `png`, `jsonl`, `zip`, `jpg`), the `artifact` name. Each face's best image (`face_NNN.jpg`, recipient `download:jpg`) is a download, and so a disclosure, of its own; so are `faces.zip` and `faces.csv` |
 | `POST /api/v1/jobs/{id}/artifacts/report.pdf` | `disclose` / `artifact.download` | the job | `recipient="download:pdf"`, the `artifact` name and the `sections` printed, never the title, which is the user's own text. The case reference of the stated purpose is printed on the report. A report that could not be rendered is recorded with `outcome="error"` |
 | `GET /api/v1/jobs/batch/{name}` | `disclose` / `artifact.download_batch` | the completed jobs the bundle was built from | as above |
+| `POST /api/v1/jobs/batch/reports.zip` | `disclose` / `artifact.download_batch` | the completed jobs, one report each | `recipient="download:zip"`, the `artifact` name and the `sections` printed in any of the reports, never the title. If a report could not be rendered, or the client was gone before all were made, nothing was handed out and the event has `outcome="error"` |
 | `GET /api/v1/jobs/{id}/media` | `query` / `media.stream` | the job | one event per request that streams bytes — a player fetches several ranges — with `ranged`. Played with a grant (`?grant=`, see [Playback](#playback)), the event carries the purpose and request id of the request the grant was issued to, and the grant's id as `grant` — never the grant itself |
 | `POST /api/v1/jobs/{id}/media-grant` | `query` / `media.grant` | the job | refusals only: another owner's job, or a purpose `AUDIT_REQUIRE_PURPOSE` asks for and the request lacks (`428`) |
 
@@ -252,6 +253,7 @@ Every request to an audited endpoint, and how it carries the purpose:
 | create the PDF report | `POST /jobs/{id}/artifacts/report.pdf` | `disclose` / `artifact.download` | header: posted through the API client and saved from a blob |
 | show the word cloud | `GET /jobs/{id}/artifacts/wordcloud.png` | `disclose` / `artifact.download` | header: fetched through the API client; the `<img>` shows a blob URL |
 | download all jobs | `GET /jobs/batch/{name}` | `disclose` / `artifact.download_batch` | header: fetched and saved from a blob, as above |
+| create the PDF reports of all jobs | `POST /jobs/batch/reports.zip` | `disclose` / `artifact.download_batch` | header: posted through the API client and saved from a blob |
 | open the player | `POST /jobs/{id}/media-grant` | refusals only | header, through the API client |
 | play a recording | `GET /jobs/{id}/media?grant=…` | `query` / `media.stream` | the grant: the `<video>`/`<audio>` element sends no header |
 
