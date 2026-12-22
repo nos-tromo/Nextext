@@ -142,6 +142,30 @@ nor sent, so a hung service cannot hold the job for hours. No answered batch
 at all gives `outcome="unavailable"`. An unexpected error leaves the job
 without faces and is logged with its traceback frames.
 
+## PDF report
+
+`POST /jobs/{id}/artifacts/report.pdf` joins a job's results into one case-file
+document: key data and provenance, a status row for every analysis, a table of
+contents, then the chosen sections with the transcript last. The status rows
+state gaps instead of implying them. "Checked, nothing flagged" is printed only
+when every part of the input was judged; a check that partly failed says how
+much it covered, and one nobody asked for says so.
+
+The user picks the title and the sections in the result's dialog. Faces are
+printed only when that section is chosen. The case reference in the header of
+every page is the one stated as the request's purpose; the labels follow
+`RESPONSE_LANGUAGE`.
+
+`nextext/api/report.py` builds escaped HTML and `nextext/core/pdf.py` paginates
+it with WeasyPrint, which may load `data:` URIs only. WeasyPrint needs Pango and
+fonts, which the backend image installs; on a machine without them the report
+alone answers `503`. The report is rendered on the request (a few seconds for a
+thousand segments), kept nowhere, and not part of `archive.zip`.
+
+The look is shared with docint's report: `nextext/api/report_style.py` and
+docint's `docint/core/state/report_style.py` are the same file, and a test in
+each repository pins its hash.
+
 ## Playback
 
 The original upload outlives the pipeline — it is removed only when the owner
