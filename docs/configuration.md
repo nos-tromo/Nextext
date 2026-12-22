@@ -200,10 +200,13 @@ transcript's terminal-punctuation density (marks ÷ words) is below
 `SENTENCE_RESTORE_MIN_PUNCT_RATIO` (default `0.01`), each contiguous speaker
 run is re-segmented into whole sentences by `TEXT_MODEL`, so rows are one
 sentence each (granular and a coherent translation unit) instead of a
-whole-speaker-turn blob. The model returns `index:code` boundaries — never
-text — so words/timestamps stay untouched; questions get `؟`, exclamations
-`!`, else `.`. Fail-soft: a model outage degrades to today's behavior. Resolved
-by `load_sentence_restore_env`. Set `NEXTEXT_SENTENCE_RESTORE=off` to disable.
+whole-speaker-turn blob. The model writes one sentence per line; only the line
+ends and their marks are used, so words/timestamps stay Whisper's. Questions
+get `؟` in Arabic script and `?` elsewhere. Fail-soft: where the model is
+unreachable or its reply unusable (cut off, not a copy of the words, or nearly
+every word a sentence), rows follow Whisper's own segments without added marks;
+after three such replies in a row the rest of the transcript is not sent.
+Resolved by `load_sentence_restore_env`. Set `NEXTEXT_SENTENCE_RESTORE=off` to disable.
 
 ## Hate-speech detection
 
