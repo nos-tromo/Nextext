@@ -1,6 +1,6 @@
-"""Tests for ``POST /jobs/{id}/artifacts/report.pdf``.
+"""Tests for ``POST /jobs/{id}/artifacts/report.pdf`` and ``POST /jobs/batch/reports.zip``.
 
-The route is exercised up to the HTML the PDF is made from: the paginating step
+The routes are exercised up to the HTML the PDF is made from: the paginating step
 is replaced by one that hands the document back, so what a request puts into
 the report can be read without WeasyPrint's native libraries. The document
 itself is covered by ``test_report.py``.
@@ -9,10 +9,13 @@ itself is covered by ``test_report.py``.
 from __future__ import annotations
 
 import html
+import io
+import zipfile
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 from loguru import logger
 
@@ -307,3 +310,198 @@ def test_a_display_name_nobody_vouches_for_is_not_printed(monkeypatch: pytest.Mo
 def test_the_report_is_not_in_the_archive(client: TestClient, job_id: str) -> None:
     """The GET artifacts stay as they are: the report depends on the request that makes it."""
     assert client.get(_url(job_id)).status_code == 404
+
+
+# --- Every completed job's report at once ---------------------------------------------
+
+BATCH_URL = "/api/v1/jobs/batch/reports.zip"
+
+
+def _documents(response: Any) -> dict[str, str]:
+    """Unpack a batch of reports.
+
+    Args:
+        response: The batch route's response.
+
+    Returns:
+        dict[str, str]: Each member's name and its document.
+    """
+    assert response.status_code == 200, response.text
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        names = archive.namelist()
+        assert len(names) == len(set(names))
+        return {name: archive.read(name).decode() for name in names}
+
+
+def _add_job(client: TestClient, file_name: str | None = None, **options: Any) -> str:
+    """Run a job to its end, under a file name of its own if one is given.
+
+    Args:
+        client: The client.
+        file_name: The upload's name.
+        **options: Job options.
+
+    Returns:
+        str: The job id.
+    """
+    created = _submit(client, **options)
+    _wait_done(client, created)
+    if file_name:
+        _manager(client)._jobs[created].file_name = file_name
+    return created
+
+
+def test_the_batch_is_a_zip_of_one_report_per_completed_job(client: TestClient) -> None:
+    """Each completed job of the caller has its own PDF; unfinished, failed and other owners' jobs have none."""
+    _add_job(client, "first.wav")
+    _add_job(client, "second.wav")
+    _manager(client)._jobs[_add_job(client, "running.wav")].status = JobStatus.RUNNING
+    _manager(client)._jobs[_add_job(client, "failed.wav")].status = JobStatus.FAILED
+    _manager(client)._jobs[_add_job(client, "foreign.wav")].owner_id = BOB_OWNER_ID
+
+    response = client.post(BATCH_URL, json={})
+    documents = _documents(response)
+    assert set(documents) == {"first_report.pdf", "second_report.pdf"}
+    assert "first.wav" in documents["first_report.pdf"]
+    assert "second.wav" in documents["second_report.pdf"]
+    assert response.headers["content-type"] == "application/zip"
+    assert 'filename="nextext_reports.zip"' in response.headers["content-disposition"]
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_uploads_of_the_same_name_keep_their_own_report(client: TestClient) -> None:
+    """No report overwrites another, not even when a file is named like a numbered one."""
+    for name in ("clip_2.wav", "clip.wav", "clip.wav"):
+        _add_job(client, name)
+    assert set(_documents(client.post(BATCH_URL, json={}))) == {
+        "clip_report.pdf",
+        "clip_2_report.pdf",
+        "clip_2_2_report.pdf",
+    }
+
+
+def test_the_title_and_sections_apply_to_every_report(client: TestClient) -> None:
+    """The one request decides all documents."""
+    _add_job(client, "first.wav", summarization=True)
+    _add_job(client, "second.wav", summarization=True)
+    documents = _documents(client.post(BATCH_URL, json={"title": "Synthetic subject", "sections": ["summary"]}))
+    assert len(documents) == 2
+    for document in documents.values():
+        assert "Synthetic subject</h1>" in document
+        assert _has_section(document, "Summary")
+        assert not _has_section(document, "Transcript")
+
+
+def test_a_job_with_none_of_the_sections_still_has_a_report(client: TestClient) -> None:
+    """Its key data and the status of its analyses say why, instead of a file missing without a word."""
+    _add_job(client, "with.wav", summarization=True)
+    _add_job(client, "without.wav")
+    documents = _documents(client.post(BATCH_URL, json={"sections": ["summary"]}))
+    assert _has_section(documents["with_report.pdf"], "Summary")
+    assert "without.wav" in documents["without_report.pdf"]
+    assert not _has_section(documents["without_report.pdf"], "Summary")
+    assert "Not requested" in documents["without_report.pdf"]
+
+
+def test_a_batch_without_a_completed_job_is_not_found(client: TestClient) -> None:
+    """There is nothing to report."""
+    assert client.post(BATCH_URL, json={}).status_code == 404
+
+
+def test_an_invalid_batch_request_is_refused(client: TestClient, job_id: str) -> None:
+    """The batch takes the same request as a single report."""
+    assert client.post(BATCH_URL, json={"sections": []}).status_code == 422
+
+
+def test_the_batch_is_recorded_once_without_the_title(
+    client: TestClient, job_id: str, audit_capture: AuditCapture
+) -> None:
+    """One disclosure names every job and the sections printed in any of them."""
+    second = _add_job(client)
+    body = {"title": "Synthetic subject", "sections": ["transcript", "faces", "summary"]}
+    assert client.post(BATCH_URL, json=body).status_code == 200
+    event = audit_capture.one("disclose", "artifact.download_batch")
+    assert event["recipient"] == "download:zip"
+    assert event["criteria"] == {"artifact": "reports.zip", "sections": ["summary", "transcript"]}
+    assert sorted(event["target"]["ids"]) == sorted([job_id, second])
+    assert_no_content(event, "Synthetic subject", "Hello world.", "A short summary.")
+    audit_capture.assert_chain_ok()
+
+
+def test_the_batch_needs_a_purpose_where_disclosing_does(
+    monkeypatch: pytest.MonkeyPatch, app_factory: Any, audit_capture: AuditCapture
+) -> None:
+    """Without a purpose: 428 and one denied event. With one, every report carries its case reference."""
+    monkeypatch.setenv("AUDIT_REQUIRE_PURPOSE", "disclose")
+    with TestClient(app_factory()) as test_client:
+        test_client.headers[OWNER_HEADER] = ALICE_OWNER_ID
+        _add_job(test_client, "first.wav")
+        _add_job(test_client, "second.wav")
+        refused = test_client.post(BATCH_URL, json={})
+        purpose = encode_purpose("case-0001", "Synthetic reason")
+        documents = _documents(test_client.post(BATCH_URL, json={}, headers={"X-Audit-Purpose": purpose}))
+    assert refused.status_code == 428
+    assert len(documents) == 2
+    assert all("case-0001" in document for document in documents.values())
+    denied, ok = audit_capture.of("disclose", "artifact.download_batch")
+    assert (denied["outcome"], denied["criteria"]) == ("denied", {"artifact": "reports.zip"})
+    assert ok["outcome"] == "ok"
+
+
+def test_a_batch_without_pdf_libraries_is_a_503(
+    client: TestClient, job_id: str, monkeypatch: pytest.MonkeyPatch, audit_capture: AuditCapture
+) -> None:
+    """The attempt is recorded, as for a single report."""
+
+    def unavailable(document: str) -> bytes:
+        """Fail like a host without Pango.
+
+        Args:
+            document: The report's HTML.
+
+        Raises:
+            PdfEngineUnavailableError: Always.
+        """
+        raise PdfEngineUnavailableError("no pango")
+
+    monkeypatch.setattr(report, "html_to_pdf", unavailable)
+    assert client.post(BATCH_URL, json={}).status_code == 503
+    assert audit_capture.one("disclose", "artifact.download_batch")["outcome"] == "error"
+
+
+def test_a_batch_nobody_waits_for_any_more_stops(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, audit_capture: AuditCapture
+) -> None:
+    """Once the client has gone, no further report is made, and the attempt is recorded as undelivered."""
+    rendered: list[str] = []
+
+    def render(document: str) -> bytes:
+        """Note the render.
+
+        Args:
+            document: The report's HTML.
+
+        Returns:
+            bytes: The document.
+        """
+        rendered.append(document)
+        return document.encode()
+
+    async def gone_after_the_first(self: Request) -> bool:
+        """Report the client gone once one report is made.
+
+        Args:
+            self: The request.
+
+        Returns:
+            bool: Whether the client has gone.
+        """
+        return bool(rendered)
+
+    for name in ("first.wav", "second.wav", "third.wav"):
+        _add_job(client, name)
+    monkeypatch.setattr(report, "html_to_pdf", render)
+    monkeypatch.setattr(Request, "is_disconnected", gone_after_the_first)
+    assert client.post(BATCH_URL, json={}).status_code == 499
+    assert len(rendered) == 1
+    assert audit_capture.one("disclose", "artifact.download_batch")["outcome"] == "error"
