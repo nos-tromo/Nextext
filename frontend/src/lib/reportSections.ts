@@ -14,6 +14,16 @@ export const REPORT_SECTION_LABELS: Record<ReportSection, keyof Strings> = {
   transcript: 'results.tab_transcript',
 }
 
+/** Every section a report can have, in the order it prints them. */
+export const ALL_REPORT_SECTIONS: ReportSection[] = [
+  'summary',
+  'hate_speech',
+  'visual_context',
+  'faces',
+  'words',
+  'transcript',
+]
+
 /**
  * The sections a job's report can fill, in the order it prints them.
  *

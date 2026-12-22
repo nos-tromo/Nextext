@@ -3,25 +3,29 @@ import { createPortal } from 'react-dom'
 import { ActionBar, Banner, Button, Input, Spinner, usePurpose } from '@infra/ui'
 import { PURPOSE_SCOPE } from '../../api/client'
 import { describeError, type ErrorDescriptor } from '../../api/errorMessage'
-import type { ReportSection } from '../../api/types'
+import type { ReportRequest, ReportSection } from '../../api/types'
 import { useT } from '../../i18n/LanguageContext'
-import { downloadReport } from '../../lib/download'
 import { MAX_REPORT_TITLE, REPORT_SECTION_LABELS } from '../../lib/reportSections'
 
 interface ReportDialogProps {
-  jobId: string
-  /** The upload's name without its extension, prefixing the PDF's file name. */
-  stem: string
-  /** The sections the job can fill, from `reportSections`. */
+  heading: string
+  /** What the user should know about the choice, shown under the sections. */
+  note?: string
+  /** Shown while `onCreate` runs. */
+  creatingLabel: string
+  /** The sections to choose from, in print order. */
   sections: ReportSection[]
-  /** Called when the report has been saved or the user dismisses the dialog. */
+  /** Makes and saves what was chosen; aborted when the dialog is dismissed. */
+  onCreate: (request: ReportRequest, signal: AbortSignal) => Promise<void>
+  /** Called when `onCreate` is done or the user dismisses the dialog. */
   onClose: () => void
 }
 
 /**
- * What goes into a job's PDF report: its title and its sections.
+ * What goes into a PDF report, or into the reports of all jobs: the title and
+ * the sections.
  *
- * Mounted only while open. Everything the job produced starts selected except
+ * Mounted only while open. Every section on offer starts selected except
  * the faces, which are printed only when asked for. Long recordings take a
  * while to paginate, so the dialog stays open and busy until the PDF is there;
  * dismissing it before then drops the request.
@@ -31,7 +35,7 @@ interface ReportDialogProps {
  *
  * @param props - See {@link ReportDialogProps}.
  */
-export function ReportDialog({ jobId, stem, sections, onClose }: ReportDialogProps) {
+export function ReportDialog({ heading, note, creatingLabel, sections, onCreate, onClose }: ReportDialogProps) {
   const t = useT()
   const id = useId()
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -62,7 +66,7 @@ export function ReportDialog({ jobId, stem, sections, onClose }: ReportDialogPro
     setBusy(true)
     try {
       const wanted = sections.filter((section) => chosen.includes(section))
-      await downloadReport(jobId, { title, sections: wanted }, `${stem}_report.pdf`, controller.signal)
+      await onCreate({ title, sections: wanted }, controller.signal)
       if (!controller.signal.aborted) onClose()
     } catch (err) {
       if (!controller.signal.aborted) setError(describeError(err))
@@ -88,7 +92,7 @@ export function ReportDialog({ jobId, stem, sections, onClose }: ReportDialogPro
     >
       <form noValidate onSubmit={(event) => void create(event)} className="flex flex-col gap-4 p-5">
         <h2 id={`${id}-heading`} className="text-base font-semibold">
-          {t('report.create')}
+          {heading}
         </h2>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-title`} className="text-sm font-medium">
@@ -116,14 +120,15 @@ export function ReportDialog({ jobId, stem, sections, onClose }: ReportDialogPro
             </label>
           ))}
         </fieldset>
+        {note && <p className="text-sm text-muted-foreground">{note}</p>}
         <p className="text-sm text-muted-foreground">
           {caseRef ? t('report.case_ref', { ref: caseRef }) : t('report.no_case_ref')}
         </p>
         {error && <Banner variant="danger">{t(error.key, error.vars)}</Banner>}
         {busy && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner label={t('report.creating')} />
-            <span aria-hidden>{t('report.creating')}</span>
+            <Spinner label={creatingLabel} />
+            <span aria-hidden>{creatingLabel}</span>
           </p>
         )}
         <ActionBar className="pt-1">

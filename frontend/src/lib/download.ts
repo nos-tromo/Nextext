@@ -95,6 +95,24 @@ export async function downloadBatchArtifact(name: string, fileName: string): Pro
 }
 
 /**
+ * Post the choices for a report and save what the backend makes of them.
+ *
+ * @param path - The API path that makes it.
+ * @param request - The title and the sections to print.
+ * @param fileName - The suggested download file name shown to the user.
+ * @param signal - Drops the request when aborted.
+ */
+async function postReport(path: string, request: ReportRequest, fileName: string, signal?: AbortSignal): Promise<void> {
+  const res = await apiFetch(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(request),
+    signal,
+  })
+  triggerDownload(URL.createObjectURL(await res.blob()), fileName)
+}
+
+/**
  * Have the backend make a job's PDF report and save it.
  *
  * @param jobId - The job identifier.
@@ -108,11 +126,16 @@ export async function downloadReport(
   fileName: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await apiFetch(`/jobs/${jobId}/artifacts/report.pdf`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(request),
-    signal,
-  })
-  triggerDownload(URL.createObjectURL(await res.blob()), fileName)
+  await postReport(`/jobs/${jobId}/artifacts/report.pdf`, request, fileName, signal)
+}
+
+/**
+ * Have the backend make the PDF reports of all completed jobs and save them as
+ * one ZIP.
+ *
+ * @param request - The title and the sections to print in every report.
+ * @param signal - Drops the request when aborted.
+ */
+export async function downloadBatchReports(request: ReportRequest, signal?: AbortSignal): Promise<void> {
+  await postReport('/jobs/batch/reports.zip', request, 'nextext_reports.zip', signal)
 }

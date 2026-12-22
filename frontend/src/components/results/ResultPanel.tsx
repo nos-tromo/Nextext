@@ -19,6 +19,7 @@ import { cn } from '../../lib/cn'
 import { useMediaPlayerStore } from '../../lib/mediaPlayerStore'
 import { downloadsFor, type ResultTabId } from '../../lib/resultDownloads'
 import { reportSections } from '../../lib/reportSections'
+import { downloadReport } from '../../lib/download'
 import { useAppConfig } from '../../hooks/useAppConfig'
 
 interface ResultPanelProps {
@@ -199,7 +200,13 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
       </div>
 
       {reportOpen && (
-        <ReportDialog jobId={jobId} stem={stem} sections={sections} onClose={() => setReportOpen(false)} />
+        <ReportDialog
+          heading={t('report.create')}
+          creatingLabel={t('report.creating')}
+          sections={sections}
+          onCreate={(request, signal) => downloadReport(jobId, request, `${stem}_report.pdf`, signal)}
+          onClose={() => setReportOpen(false)}
+        />
       )}
 
       {/* Active tab content */}

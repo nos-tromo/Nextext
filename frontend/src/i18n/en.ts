@@ -86,6 +86,7 @@ export const en = {
 
   // PDF report (ReportDialog)
   'report.create': 'Create PDF report',
+  'report.create_all': 'Create PDF reports',
   'report.title': 'Title',
   'report.default_title': 'Analysis report',
   'report.sections': 'Sections',
@@ -93,7 +94,10 @@ export const en = {
   'report.case_ref': 'The case reference “{ref}” from your stated purpose is printed on every page.',
   'report.no_case_ref':
     'No case reference is stated. To print one on every page, first enter it in the header under “Purpose”.',
+  'report.applies_to_all':
+    'The title and sections apply to all finished jobs. A section is left out where a file has no result for it.',
   'report.creating': 'Creating the report…',
+  'report.creating_all': 'Creating the reports…',
   'report.submit': 'Create',
 
   // downloads (per-artifact button labels; CSV/XLSX/TXT/PNG/JSONL are format
@@ -210,6 +214,7 @@ export const en = {
   'jobs.no_completed_yet': 'No completed jobs yet',
   'jobs.combined_jsonl': 'Combined JSONL (Document Intelligence)',
   'jobs.full_batch_zip': 'Full batch (ZIP)',
+  'jobs.reports_zip': 'PDF reports (ZIP)',
   'jobs.clear': 'Clear jobs',
   'jobs.clearing': 'Clearing…',
   'jobs.clear_finished': 'Clear finished ({count})',

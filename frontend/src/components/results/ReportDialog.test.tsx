@@ -3,24 +3,30 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { clearAllPurposes, setPurpose } from '@infra/ui'
 import { ApiError, PURPOSE_SCOPE } from '../../api/client'
-import type { ReportSection } from '../../api/types'
-import { downloadReport } from '../../lib/download'
+import type { ReportRequest, ReportSection } from '../../api/types'
 import { ReportDialog } from './ReportDialog'
 
-vi.mock('../../lib/download', () => ({ downloadReport: vi.fn(async () => {}) }))
+const mockCreate = vi.fn<(request: ReportRequest, signal: AbortSignal) => Promise<void>>()
 
-const mockDownload = vi.mocked(downloadReport)
-
-function open(sections: ReportSection[] = ['summary', 'faces', 'transcript']) {
+function open(sections: ReportSection[] = ['summary', 'faces', 'transcript'], note?: string) {
   const onClose = vi.fn()
-  render(<ReportDialog jobId="j1" stem="clip" sections={sections} onClose={onClose} />)
+  render(
+    <ReportDialog
+      heading="Create PDF report"
+      note={note}
+      creatingLabel="Creating the report…"
+      sections={sections}
+      onCreate={mockCreate}
+      onClose={onClose}
+    />,
+  )
   return onClose
 }
 
 const create = () => screen.getByRole('button', { name: 'Create' })
 
 beforeEach(() => {
-  mockDownload.mockReset().mockResolvedValue(undefined)
+  mockCreate.mockReset().mockResolvedValue(undefined)
 })
 afterEach(() => {
   clearAllPurposes()
@@ -45,12 +51,15 @@ describe('ReportDialog', () => {
     await userEvent.click(create())
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
-    expect(mockDownload).toHaveBeenCalledExactlyOnceWith(
-      'j1',
+    expect(mockCreate).toHaveBeenCalledExactlyOnceWith(
       { title: 'Synthetic title', sections: ['summary', 'faces'] },
-      'clip_report.pdf',
       expect.any(AbortSignal),
     )
+  })
+
+  it('is named by its heading and shows the note given to it', () => {
+    open(['summary'], 'Synthetic note.')
+    expect(screen.getByRole('dialog', { name: 'Create PDF report' })).toHaveTextContent('Synthetic note.')
   })
 
   it('cannot create a report without a section', async () => {
@@ -60,7 +69,7 @@ describe('ReportDialog', () => {
   })
 
   it('stays open and says so when the report fails', async () => {
-    mockDownload.mockRejectedValue(new ApiError(503, null))
+    mockCreate.mockRejectedValue(new ApiError(503, null))
     const onClose = open()
     await userEvent.click(create())
     expect(await screen.findByRole('alert')).toHaveTextContent('503')
@@ -69,11 +78,11 @@ describe('ReportDialog', () => {
   })
 
   it('blocks a second request while one runs, and stops it when closed', async () => {
-    mockDownload.mockReturnValue(new Promise(() => {}))
+    mockCreate.mockReturnValue(new Promise(() => {}))
     const onClose = open()
     await userEvent.click(create())
     expect(create()).toBeDisabled()
-    const signal = mockDownload.mock.calls[0][3] as AbortSignal
+    const signal = mockCreate.mock.calls[0][1]
     expect(signal.aborted).toBe(false)
     expect(screen.getByText('Creating the report…', { selector: 'p > span' })).toBeInTheDocument()
 

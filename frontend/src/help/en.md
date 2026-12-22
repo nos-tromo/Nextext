@@ -106,6 +106,10 @@ A tab only appears when there is something in it:
 - Above the job list you find **Download all jobs**. **Full batch (ZIP)** holds
   the results of all finished jobs, **Combined JSONL (Document Intelligence)**
   their transcripts in one file for importing into Document Intelligence.
+  **PDF reports (ZIP)** holds one PDF report for each finished job. You choose
+  the title and the sections once for all of them. If a file has no result for
+  any of the sections, its report shows only the key data and the status of the
+  analyses.
 
 ## Stating a purpose
 

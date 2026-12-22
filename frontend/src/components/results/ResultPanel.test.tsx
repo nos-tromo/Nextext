@@ -4,11 +4,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { JobSnapshot } from '../../api/types'
 import { ResultPanel } from './ResultPanel'
 import { useMediaPlayerStore } from '../../lib/mediaPlayerStore'
-import { downloadArtifact } from '../../lib/download'
+import { downloadArtifact, downloadReport } from '../../lib/download'
 
 vi.mock('../../lib/download', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/download')>()),
   downloadArtifact: vi.fn(async () => {}),
+  downloadReport: vi.fn(async () => {}),
 }))
 
 function mountResultPanel(jobId: string, fileName: string) {
@@ -647,6 +648,20 @@ describe('the PDF report', () => {
     fireEvent.click(screen.getByRole('button', { name: `Download ${tab}` }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'PDF report' }))
     expect(screen.getByRole('dialog', { name: 'Create PDF report' })).toBeInTheDocument()
+  })
+
+  it('is created for this job and named after its file', async () => {
+    serve({ summary: 'A short text.' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Download Transcript' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'PDF report' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(downloadReport).toHaveBeenCalledExactlyOnceWith(
+      'j1',
+      { title: 'Analysis report', sections: ['summary', 'transcript'] },
+      'clip_report.pdf',
+      expect.any(AbortSignal),
+    )
   })
 
   it('is not offered for a result a report could print nothing of', async () => {

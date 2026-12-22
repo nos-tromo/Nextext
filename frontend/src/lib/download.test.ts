@@ -10,6 +10,7 @@ import {
   downloadArtifact,
   fetchBatchArtifact,
   downloadBatchArtifact,
+  downloadBatchReports,
   downloadReport,
 } from './download'
 
@@ -281,5 +282,32 @@ describe('downloadReport', () => {
     vi.mocked(fetch).mockResolvedValueOnce(makeResponse(false, 503))
     await expect(downloadReport('job1', { title: '', sections: ['summary'] }, 'x.pdf')).rejects.toBeInstanceOf(ApiError)
     expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
+})
+
+describe('downloadBatchReports', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:reports')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('posts the choices once for all jobs and saves the ZIP', async () => {
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockResolvedValueOnce(makeResponse(true))
+    const saved: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download)
+    })
+
+    await downloadBatchReports({ title: 'Synthetic title', sections: ['summary'] })
+
+    expect(fetchMock).toHaveBeenCalledOnce()
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe(`${API_BASE}/jobs/batch/reports.zip`)
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body as string)).toEqual({ title: 'Synthetic title', sections: ['summary'] })
+    expect(saved).toEqual(['nextext_reports.zip'])
   })
 })
