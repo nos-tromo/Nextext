@@ -101,3 +101,14 @@ describe('TranscriptTab playback', () => {
     expect(screen.getByText('Second line').closest('tr')).not.toHaveAttribute('aria-current')
   })
 })
+
+describe('TranscriptTab text direction', () => {
+  it('lets each cell follow its own script', () => {
+    const segments: TranscriptSegment[] = [
+      { start: '0:00:00', end: '0:00:05', start_seconds: 0, end_seconds: 5, speaker: null, text: 'افتتحت المكتبة اليوم.', translation: 'Die Bibliothek wurde heute eröffnet.' },
+    ]
+    render(<TranscriptTab jobId="j1" segments={segments} fileName="clip.mp4" mediaUrl={null} />)
+    expect(screen.getByText('افتتحت المكتبة اليوم.')).toHaveAttribute('dir', 'auto')
+    expect(screen.getByText('Die Bibliothek wurde heute eröffnet.')).toHaveAttribute('dir', 'auto')
+  })
+})

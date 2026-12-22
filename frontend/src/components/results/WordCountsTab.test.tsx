@@ -77,4 +77,9 @@ describe('WordCountsTab', () => {
     expect(screen.getByText('No word counts available for this job.')).toBeInTheDocument()
     expect(barFills(container)).toHaveLength(0)
   })
+
+  it('lets a word follow its own script', () => {
+    render(<WordCountsTab result={makeResult([{ word: 'مكتبة', count: 3 }])} />)
+    expect(screen.getByText('مكتبة')).toHaveAttribute('dir', 'auto')
+  })
 })

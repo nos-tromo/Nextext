@@ -51,4 +51,12 @@ describe('SummaryTab', () => {
     render(<SummaryTab result={makeResult({ summary: null })} />)
     expect(screen.getByText('No summary produced for this job.')).toBeInTheDocument()
   })
+
+  it('lets each block follow its own script, a list as a whole', () => {
+    render(<SummaryTab result={makeResult({ summary: 'افتتحت المكتبة.\n\nA second paragraph.\n\n- أولا\n- ثانيا' })} />)
+    expect(screen.getByText('افتتحت المكتبة.')).toHaveAttribute('dir', 'auto')
+    expect(screen.getByText('A second paragraph.')).toHaveAttribute('dir', 'auto')
+    expect(screen.getByRole('list')).toHaveAttribute('dir', 'auto')
+    expect(screen.getAllByRole('listitem')[0]).not.toHaveAttribute('dir')
+  })
 })

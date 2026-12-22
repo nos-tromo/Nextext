@@ -87,7 +87,7 @@ export function VisualContextTab({ jobId, result, fileName, mediaUrl }: VisualCo
                   fileName={fileName}
                   mediaUrl={mediaUrl}
                 />
-                <td className="px-4 py-2 text-foreground">{caption.caption}</td>
+                <td dir="auto" className="px-4 py-2 text-foreground">{caption.caption}</td>
               </tr>
             ))}
           </tbody>

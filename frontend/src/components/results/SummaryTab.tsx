@@ -7,6 +7,20 @@ interface SummaryTabProps {
   result: JobResult
 }
 
+interface HastNode {
+  type: string
+  properties?: Record<string, unknown>
+}
+
+/** Rehype plugin: each block takes its direction from its own text, a list as a whole. */
+function blocksFollowTheirScript() {
+  return (tree: { children: HastNode[] }) => {
+    for (const node of tree.children) {
+      if (node.type === 'element') node.properties = { ...node.properties, dir: 'auto' }
+    }
+  }
+}
+
 /**
  * Displays the job summary rendered as Markdown; its `summary.txt` download
  * sits in the result panel's header. Renders nothing when the job produced no
@@ -27,7 +41,7 @@ export function SummaryTab({ result }: SummaryTabProps) {
   return (
     <div className="space-y-4">
       <div className="prose prose-invert max-w-none text-sm">
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>{result.summary}</ReactMarkdown>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[blocksFollowTheirScript]}>{result.summary}</ReactMarkdown>
       </div>
     </div>
   )

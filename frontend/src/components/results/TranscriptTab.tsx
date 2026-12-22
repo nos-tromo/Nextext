@@ -86,9 +86,9 @@ export function TranscriptTab({ jobId, segments, fileName, mediaUrl }: Transcrip
                 {hasSpeaker && (
                   <td className="px-4 py-2 text-muted-foreground">{seg.speaker ?? '—'}</td>
                 )}
-                <td className="px-4 py-2 text-foreground">{seg.text}</td>
+                <td dir="auto" className="px-4 py-2 text-foreground">{seg.text}</td>
                 {hasTranslation && (
-                  <td className="px-4 py-2 text-foreground">{seg.translation || '—'}</td>
+                  <td dir="auto" className="px-4 py-2 text-foreground">{seg.translation || '—'}</td>
                 )}
               </tr>
             ))}

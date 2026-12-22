@@ -154,4 +154,9 @@ describe('VisualContextTab playback', () => {
     expect(screen.getByText('A speaker at a lectern').closest('tr')).toHaveAttribute('aria-current', 'true')
     expect(screen.getByText('A slide titled Roadmap').closest('tr')).not.toHaveAttribute('aria-current')
   })
+
+  it('lets a caption follow its own script', () => {
+    render(<VisualContextTab jobId="j1" result={makeResult(captions)} fileName="clip.mp4" mediaUrl={null} />)
+    expect(screen.getByText('A slide titled Roadmap')).toHaveAttribute('dir', 'auto')
+  })
 })
