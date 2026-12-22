@@ -103,6 +103,7 @@ export const en = {
   'downloads.faces_zip': 'Faces (ZIP)',
   'downloads.faces_csv': 'Detections (CSV)',
   'downloads.translation_txt': 'Translation TXT',
+  'downloads.report_pdf': 'PDF report',
 
   // results (ResultPanel and its tabs)
   // Accessible name for a download button whose visible chip is the bare format.

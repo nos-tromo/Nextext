@@ -501,10 +501,10 @@ describe('ResultPanel downloads in the header', () => {
     mountResultPanel('j1', 'clip.wav')
     await screen.findByText('Hello world')
 
-    const names = Array.from(cluster().querySelectorAll('button')).map((b) => b.getAttribute('aria-label') ?? b.textContent)
-    expect(names).toEqual(['Download Transcript', 'Open player', 'Create PDF report', 'Download all (.zip)'])
+    const names = Array.from(cluster().querySelectorAll('button')).map((b) => b.getAttribute('aria-label'))
+    expect(names).toEqual(['Download Transcript', 'Open player', 'Download all (.zip)'])
     fireEvent.click(screen.getByRole('button', { name: 'Download Transcript' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['CSV', 'XLSX', 'TXT', 'JSONL'])
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['CSV', 'XLSX', 'TXT', 'JSONL', 'PDF report'])
   })
 
   it('swaps the menu when the tab changes', async () => {
@@ -515,7 +515,7 @@ describe('ResultPanel downloads in the header', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Summary' }))
     expect(within(cluster()).queryByRole('button', { name: 'Download Transcript' })).toBeNull()
     fireEvent.click(within(cluster()).getByRole('button', { name: 'Download Summary' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['TXT'])
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['TXT', 'PDF report'])
   })
 
   it("starts the next tab's downloads clean", async () => {
@@ -605,7 +605,7 @@ describe('ResultPanel faces', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Faces' }))
     fireEvent.click(within(cluster()).getByRole('button', { name: 'Download Faces' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Faces (ZIP)', 'Detections (CSV)'])
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Faces (ZIP)', 'Detections (CSV)', 'PDF report'])
   })
 
   it('offers no faces menu when no face was found', async () => {
@@ -641,15 +641,17 @@ describe('the PDF report', () => {
     mountResultPanel('j1', 'clip.wav')
   }
 
-  it('opens the report dialog from the header', async () => {
-    serve({})
-    fireEvent.click(await screen.findByRole('button', { name: 'Create PDF report' }))
+  it.each(['Transcript', 'Summary'])('opens its dialog from the download menu of the tab %s', async (tab) => {
+    serve({ summary: 'A short text.' })
+    fireEvent.click(await screen.findByRole('button', { name: tab }))
+    fireEvent.click(screen.getByRole('button', { name: `Download ${tab}` }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'PDF report' }))
     expect(screen.getByRole('dialog', { name: 'Create PDF report' })).toBeInTheDocument()
   })
 
   it('is not offered for a result a report could print nothing of', async () => {
     serve({ transcript: [], faces: { outcome: 'ok', grouped: false, truncated: false, entries: [] } })
     await screen.findByRole('button', { name: 'Faces' })
-    expect(screen.queryByRole('button', { name: 'Create PDF report' })).not.toBeInTheDocument()
+    expect(document.querySelector('[aria-haspopup="menu"]')).toBeNull()
   })
 })

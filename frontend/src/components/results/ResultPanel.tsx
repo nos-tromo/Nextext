@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useJobResult } from '../../hooks/useJobResult'
-import { Banner, Button, EmptyState, PlayButton, ReportIcon, Spinner, WarningIcon } from '@infra/ui'
+import { Banner, EmptyState, PlayButton, Spinner, WarningIcon } from '@infra/ui'
 import { useT } from '../../i18n/LanguageContext'
 import { describeError } from '../../api/errorMessage'
 import { resultSkipMessageKey } from '../../lib/outcomeMessages'
@@ -38,8 +38,8 @@ interface TabSpec {
  * Calls {@link useJobResult} (always enabled — the parent is responsible for
  * only mounting ResultPanel on a terminal job). Handles loading, error, null
  * result, and skipped-job states. Renders only the tabs whose data is present
- * in the result. The header carries the active tab's download menu, the player,
- * the PDF report and "Download all (.zip)".
+ * in the result. The header carries the active tab's download menu, which also
+ * opens the PDF report's dialog, the player and "Download all (.zip)".
  *
  * @param jobId - The job whose result to fetch and display.
  * @param fileName - The original upload filename; used to derive the stem for
@@ -172,6 +172,7 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
             jobId={jobId}
             tabLabel={availableTabs.find((tab) => tab.id === resolvedTab)?.label ?? ''}
             items={downloadsFor(resolvedTab, result, stem, t)}
+            onReport={sections.length > 0 ? () => setReportOpen(true) : undefined}
           />
           {/* Opens the recording without jumping anywhere; the timestamps in
               the tabs below are the seek controls. Hidden when the upload is
@@ -183,12 +184,6 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
                 openPlayer({ jobId, fileName, mediaUrl: result.media_url as string })
               }
             />
-          )}
-          {sections.length > 0 && (
-            <Button type="button" variant="secondary" size="sm" className="gap-1.5" onClick={() => setReportOpen(true)}>
-              <ReportIcon className="h-4 w-4" aria-hidden />
-              {t('report.create')}
-            </Button>
           )}
           <DownloadButtons
             jobId={jobId}

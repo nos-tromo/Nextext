@@ -105,6 +105,7 @@ export const de: Strings = {
   'downloads.faces_zip': 'Gesichter (ZIP)',
   'downloads.faces_csv': 'Erkennungen (CSV)',
   'downloads.translation_txt': 'Übersetzung TXT',
+  'downloads.report_pdf': 'PDF-Report',
 
   // results (ResultPanel and its tabs)
   // Barrierefreier Name eines Download-Buttons, dessen Chip nur das Format zeigt.
