@@ -42,8 +42,19 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 WORKDIR /app
 
+# pango/harfbuzz/fontconfig/gdk-pixbuf + Noto fonts: WeasyPrint's native runtime
+# libraries and a broad multi-script font set for the PDF report (transcripts
+# come in every language Whisper knows). Noto Color Emoji is reached through
+# fontconfig's fallback, never named in the report's CSS. The font cache is built
+# here, since the running container cannot write one (read-only root filesystem).
+# It is valid only while the font directories' times match to the nanosecond, and
+# an image layer keeps whole seconds, so they get a whole-second time first.
 RUN apt-get update -y && apt-get install -y --no-install-recommends \
     curl \
+    libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libfontconfig1 fontconfig libgdk-pixbuf-2.0-0 \
+    fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
+    && find /usr/share/fonts /usr/local/share/fonts -type d -exec touch -d 2000-01-01 {} + \
+    && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
 
 # Non-root runtime user (deploy ADR 0001). /app stays root-owned and
