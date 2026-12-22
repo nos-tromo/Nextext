@@ -22,6 +22,10 @@ from front to back or put into a case file.
 5. **Gaps are stated, never implied.** The report lists every analysis with its
    status. "Checked, nothing flagged" is printed only when every unit was
    judged; a partly failed run says how much was judged.
+6. **One look with docint.** Both reports print the same header, footer, title
+   block, contents, headings, findings and transcript, in black and grey.
+7. **The title can be changed** in the dialog; it starts as "Analysis report".
+   The file name stays on the line below it.
 
 ## Approaches considered
 
@@ -34,18 +38,23 @@ from front to back or put into a case file.
   user's browser and fonts, and page numbers and running headers are unreliable.
 
 docint's renderer is not shared: it is built around collections and stored
-snapshots. Its print CSS patterns, its `data:`-only URL fetcher and its labels
-for categories and confidence are carried over.
+snapshots. The stylesheet is: `nextext/api/report_style.py` and docint's
+`docint/core/state/report_style.py` are the same file, and a test in each
+repository pins its hash. What only one app prints is styled in that app. The
+`data:`-only URL fetcher and the labels are carried over.
 
 ## Request
 
-`GET /api/v1/jobs/{id}/artifacts/report.pdf?sections=summary,transcript`, a
-branch of the existing artifact route, so ownership, the stated purpose and the
-audit event (`disclose` / `artifact.download`, `download:pdf`) apply unchanged.
-The event also names the sections, never their content.
+`POST /api/v1/jobs/{id}/artifacts/report.pdf` with `{"title": …, "sections": […]}`.
+A `POST`, because the title is free text and nginx's error log keeps a request's
+query string. Ownership, the stated purpose and the audit event (`disclose` /
+`artifact.download`, `download:pdf`) are those of the other artifacts. The event
+also names the sections, never the title or any content.
 
+- Title: at most 200 characters; without one, the default in the report's
+  language.
 - Sections: `summary`, `hate_speech`, `visual_context`, `faces`, `words`,
-  `transcript`. Without the parameter: everything the job produced except faces.
+  `transcript`. Without the field: everything the job produced except faces.
 - Unknown section: `422`. A job without any output: `404`. WeasyPrint's native
   libraries missing: `503`, with every other artifact unaffected.
 - Rendered on the request, off the event loop. Measured on a development
@@ -58,10 +67,11 @@ The event also names the sections, never their content.
 
 | Part | Content |
 |---|---|
-| Header, footer | case reference (from the request's stated purpose; empty without one) and file name; AI notice and page numbers |
-| Key data | file, SHA-256, languages, segments, speakers, processing time in UTC, person, Nextext version, models |
+| Header, footer | case reference (from the request's stated purpose; empty without one); AI notice and page numbers |
+| Title | the title, with the file name below it |
+| Key data | SHA-256, languages, segments, speakers, processing time in UTC, person, Nextext version, models |
 | Analyses | one row per analysis with its status |
-| Contents | the sections with page numbers |
+| Contents | the numbered sections with page numbers, and how many findings there are |
 | Summary | the summary's Markdown, raw HTML escaped, no links, images or tables |
 | Hate speech | numbered findings: category, confidence, time, speaker, quote, translation, reason |
 | Visual context | keyframe beside its time and description |
