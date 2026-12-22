@@ -50,6 +50,9 @@ _SENTENCE_RE = re.compile(
 def _chunk_text(text: str, word_budget: int = _NER_WORD_BUDGET) -> list[str]:
     """Split text into sentence-packed chunks within a word budget.
 
+    A sentence longer than the budget (a transcript without punctuation is one)
+    is split across chunks, so no word goes unsearched.
+
     Args:
         text (str): Raw input text.
         word_budget (int): Maximum whitespace-delimited words per chunk.
@@ -64,12 +67,13 @@ def _chunk_text(text: str, word_budget: int = _NER_WORD_BUDGET) -> list[str]:
     current_words: list[str] = []
     for sentence in sentences:
         words = sentence.split()
-        if len(current_words) + len(words) > word_budget:
-            if current_words:
-                chunks.append(" ".join(current_words))
-            current_words = words[:word_budget]
-        else:
-            current_words.extend(words)
+        if current_words and len(current_words) + len(words) > word_budget:
+            chunks.append(" ".join(current_words))
+            current_words = []
+        current_words.extend(words)
+        while len(current_words) > word_budget:
+            chunks.append(" ".join(current_words[:word_budget]))
+            current_words = current_words[word_budget:]
     if current_words:
         chunks.append(" ".join(current_words))
     return chunks

@@ -257,7 +257,7 @@ def test_extract_entities_aggregates_entities_across_chunks(
         )
 
     monkeypatch.setattr(ner.httpx, "post", fake_post)
-    long_text = ("word " * 600).strip() + ". " + ("term " * 600).strip() + "."
+    long_text = ("word " * 500).strip() + ". " + ("term " * 500).strip() + "."
 
     df = extract_entities(long_text)
 
@@ -339,3 +339,15 @@ def test_extract_entities_logs_a_transport_error_by_class_only(
     logged = "\n".join(log_lines)
     assert "failed: ConnectError" in logged
     assert detail not in logged
+
+
+def test_chunks_keep_every_word_of_a_sentence_longer_than_the_budget() -> None:
+    """Text without punctuation is one long sentence; it is split, never cut off."""
+    before = " ".join(f"vor{i}" for i in range(3)) + "."
+    long_sentence = " ".join(f"wort{i}" for i in range(25)) + "."
+    text = f"{before} {long_sentence} Und danach."
+
+    chunks = ner._chunk_text(text, word_budget=10)
+
+    assert " ".join(chunks).split() == text.split()
+    assert [len(chunk.split()) for chunk in chunks] == [3, 10, 10, 7]
