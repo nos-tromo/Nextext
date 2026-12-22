@@ -12,6 +12,7 @@ import pytest
 
 from nextext import pipeline
 from nextext.core.openai_cfg import ChatReply, InferencePipeline
+from nextext.core.outcomes import Coverage
 from nextext.core.transcription import ExternalWhisperTranscriber
 from nextext.core.visual_context import FrameCaption
 from nextext.pipeline import transcript_txt_exports
@@ -2572,3 +2573,81 @@ def test_frame_hate_speech_pipeline_logs_a_transient_error_by_class_and_status(l
     assert "stopped at a transient inference error" in logged
     assert "APIStatusError (HTTP 500)" in logged
     assert _ECHOED not in logged
+
+
+# ---------------------------------------------------------------------------
+# Coverage: how much of its input a hate-speech sweep judged
+# ---------------------------------------------------------------------------
+
+
+def test_hate_speech_coverage_counts_every_judged_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A clean sweep judged every row that has text; blank rows were never its input.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): The monkeypatch fixture.
+    """
+    _set_hs_budgets(monkeypatch, window_tokens=1000, context_tokens=0)
+    coverage = Coverage()
+    fake = _WindowedHSPipeline(lambda prompt, kwargs: _hs_reply())
+
+    pipeline.hate_speech_pipeline(
+        pd.DataFrame({"text": ["eins", " ", "drei"]}), cast(InferencePipeline, fake), coverage=coverage
+    )
+
+    assert coverage == Coverage(total=2, judged=2)
+
+
+def test_hate_speech_coverage_leaves_out_unparseable_replies(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rows whose replies never parse are not judged, though the result holds no finding either.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): The monkeypatch fixture.
+    """
+    _set_hs_budgets(monkeypatch, window_tokens=1000, context_tokens=0)
+    coverage = Coverage()
+    fake = _WindowedHSPipeline(lambda prompt, kwargs: "I cannot help with that.")
+
+    pipeline.hate_speech_pipeline(
+        pd.DataFrame({"text": ["eins", "zwei"]}), cast(InferencePipeline, fake), coverage=coverage
+    )
+
+    assert coverage == Coverage(total=2, judged=0)
+
+
+def test_hate_speech_coverage_ends_where_an_outage_stopped_the_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The rows from the failing window on count as not judged.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): The monkeypatch fixture.
+    """
+    _set_hs_budgets(monkeypatch, window_tokens=3, context_tokens=0)
+    coverage = Coverage()
+
+    def respond(prompt: str, kwargs: dict[str, Any]) -> str:
+        if "S(1-1)" in prompt:
+            raise _api_status_error(500, "InternalServerError - Connection error.")
+        return _hs_reply()
+
+    pipeline.hate_speech_pipeline(
+        pd.DataFrame({"text": ["first text", "second text", "third text"]}),
+        cast(InferencePipeline, _WindowedHSPipeline(respond)),
+        coverage=coverage,
+    )
+
+    assert coverage == Coverage(total=3, judged=1)
+
+
+def test_frame_hate_speech_coverage_counts_judged_captions() -> None:
+    """A caption that overflowed the context is input that was not judged."""
+    coverage = Coverage()
+
+    def _respond(prompt: str, kwargs: dict[str, Any]) -> str:
+        if _CALM_FRAME.caption in prompt:
+            raise _api_status_error(400, "This model's maximum context length is 2048 tokens")
+        return _frame_verdict(prompt, kwargs)
+
+    pipeline.frame_hate_speech_pipeline(
+        [_CALM_FRAME, _HATEFUL_FRAME], cast(InferencePipeline, _FrameHSPipeline(_respond)), coverage=coverage
+    )
+
+    assert coverage == Coverage(total=2, judged=1)
