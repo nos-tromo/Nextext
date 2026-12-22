@@ -10,6 +10,7 @@ import {
   downloadArtifact,
   fetchBatchArtifact,
   downloadBatchArtifact,
+  downloadReport,
 } from './download'
 
 const mockBlob = new Blob(['hello'], { type: 'text/csv' })
@@ -247,5 +248,38 @@ describe('downloads and the stated purpose', () => {
     expect(url).toBe(`${API_BASE}/jobs/batch/archive.zip`)
     expect((init.headers as Record<string, string>)[PURPOSE_HEADER]).toBe(encodePurpose({ caseRef: 'case-0001' }))
     expect(clicked).toEqual([{ href: 'blob:mock-url', download: 'nextext_batch.zip' }])
+  })
+})
+
+describe('downloadReport', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:report')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('posts the choices and saves the answer under the given name', async () => {
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockResolvedValueOnce(makeResponse(true))
+    const saved: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download)
+    })
+
+    await downloadReport('job1', { title: 'Synthetic title', sections: ['summary'] }, 'clip_report.pdf')
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe(`${API_BASE}/jobs/job1/artifacts/report.pdf`)
+    expect(init.method).toBe('POST')
+    expect((init.headers as Record<string, string>)['content-type']).toBe('application/json')
+    expect(JSON.parse(init.body as string)).toEqual({ title: 'Synthetic title', sections: ['summary'] })
+    expect(saved).toEqual(['clip_report.pdf'])
+  })
+
+  it('saves nothing when the backend refuses', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(false, 503))
+    await expect(downloadReport('job1', { title: '', sections: ['summary'] }, 'x.pdf')).rejects.toBeInstanceOf(ApiError)
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
   })
 })

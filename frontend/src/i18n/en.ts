@@ -84,6 +84,18 @@ export const en = {
   // artifacts
   'artifacts.download_archive': 'Download all (.zip)',
 
+  // PDF report (ReportDialog)
+  'report.create': 'Create PDF report',
+  'report.title': 'Title',
+  'report.default_title': 'Analysis report',
+  'report.sections': 'Sections',
+  'report.section_words': 'Entities and words',
+  'report.case_ref': 'The case reference “{ref}” from your stated purpose is printed on every page.',
+  'report.no_case_ref':
+    'No case reference is stated. To print one on every page, first enter it in the header under “Purpose”.',
+  'report.creating': 'Creating the report…',
+  'report.submit': 'Create',
+
   // downloads (per-artifact button labels; CSV/XLSX/TXT/PNG/JSONL are format
   // abbreviations, identical in both locales, and stay as plain literals)
   'downloads.transcript_txt': 'Transcript TXT',

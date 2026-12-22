@@ -501,8 +501,8 @@ describe('ResultPanel downloads in the header', () => {
     mountResultPanel('j1', 'clip.wav')
     await screen.findByText('Hello world')
 
-    const names = Array.from(cluster().querySelectorAll('button')).map((b) => b.getAttribute('aria-label'))
-    expect(names).toEqual(['Download Transcript', 'Open player', 'Download all (.zip)'])
+    const names = Array.from(cluster().querySelectorAll('button')).map((b) => b.getAttribute('aria-label') ?? b.textContent)
+    expect(names).toEqual(['Download Transcript', 'Open player', 'Create PDF report', 'Download all (.zip)'])
     fireEvent.click(screen.getByRole('button', { name: 'Download Transcript' }))
     expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['CSV', 'XLSX', 'TXT', 'JSONL'])
   })
@@ -624,5 +624,32 @@ describe('ResultPanel faces', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Transcript' })).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'Faces' })).not.toBeInTheDocument()
+  })
+})
+
+describe('the PDF report', () => {
+  function serve(overrides: Partial<JobSnapshot['result']>) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify(makeSnapshot(overrides)), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    )
+    mountResultPanel('j1', 'clip.wav')
+  }
+
+  it('opens the report dialog from the header', async () => {
+    serve({})
+    fireEvent.click(await screen.findByRole('button', { name: 'Create PDF report' }))
+    expect(screen.getByRole('dialog', { name: 'Create PDF report' })).toBeInTheDocument()
+  })
+
+  it('is not offered for a result a report could print nothing of', async () => {
+    serve({ transcript: [], faces: { outcome: 'ok', grouped: false, truncated: false, entries: [] } })
+    await screen.findByRole('button', { name: 'Faces' })
+    expect(screen.queryByRole('button', { name: 'Create PDF report' })).not.toBeInTheDocument()
   })
 })

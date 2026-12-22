@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useJobResult } from '../../hooks/useJobResult'
-import { Banner, EmptyState, PlayButton, Spinner, WarningIcon } from '@infra/ui'
+import { Banner, Button, EmptyState, PlayButton, ReportIcon, Spinner, WarningIcon } from '@infra/ui'
 import { useT } from '../../i18n/LanguageContext'
 import { describeError } from '../../api/errorMessage'
 import { resultSkipMessageKey } from '../../lib/outcomeMessages'
 import { DownloadButtons } from './DownloadButtons'
+import { ReportDialog } from './ReportDialog'
 import { ResultDownloadMenu } from './ResultDownloadMenu'
 import { TranscriptTab } from './TranscriptTab'
 import { VisualContextTab } from './VisualContextTab'
@@ -17,6 +18,7 @@ import { HateSpeechTab } from './HateSpeechTab'
 import { cn } from '../../lib/cn'
 import { useMediaPlayerStore } from '../../lib/mediaPlayerStore'
 import { downloadsFor, type ResultTabId } from '../../lib/resultDownloads'
+import { reportSections } from '../../lib/reportSections'
 import { useAppConfig } from '../../hooks/useAppConfig'
 
 interface ResultPanelProps {
@@ -36,8 +38,8 @@ interface TabSpec {
  * Calls {@link useJobResult} (always enabled — the parent is responsible for
  * only mounting ResultPanel on a terminal job). Handles loading, error, null
  * result, and skipped-job states. Renders only the tabs whose data is present
- * in the result. The header carries the active tab's download menu, the player
- * and "Download all (.zip)".
+ * in the result. The header carries the active tab's download menu, the player,
+ * the PDF report and "Download all (.zip)".
  *
  * @param jobId - The job whose result to fetch and display.
  * @param fileName - The original upload filename; used to derive the stem for
@@ -47,6 +49,7 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
   const t = useT()
   const query = useJobResult(jobId, true)
   const [activeTab, setActiveTab] = useState<ResultTabId>('transcript')
+  const [reportOpen, setReportOpen] = useState(false)
   const openPlayer = useMediaPlayerStore((s) => s.open)
   // Whether "not grouped" is news: only where the deployment groups faces.
   const groupCapable = useAppConfig().data?.faces === 'group'
@@ -132,6 +135,8 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
     return skippedBanner
   }
 
+  const sections = reportSections(result)
+
   // If the current active tab is no longer available, fall back to the first one.
   const resolvedTab =
     availableTabs.find((t) => t.id === activeTab)?.id ?? availableTabs[0]?.id ?? 'transcript'
@@ -179,6 +184,12 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
               }
             />
           )}
+          {sections.length > 0 && (
+            <Button type="button" variant="secondary" size="sm" className="gap-1.5" onClick={() => setReportOpen(true)}>
+              <ReportIcon className="h-4 w-4" aria-hidden />
+              {t('report.create')}
+            </Button>
+          )}
           <DownloadButtons
             jobId={jobId}
             items={[
@@ -191,6 +202,10 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
           />
         </div>
       </div>
+
+      {reportOpen && (
+        <ReportDialog jobId={jobId} stem={stem} sections={sections} onClose={() => setReportOpen(false)} />
+      )}
 
       {/* Active tab content */}
       <div>

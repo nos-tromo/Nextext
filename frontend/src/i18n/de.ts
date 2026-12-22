@@ -87,6 +87,18 @@ export const de: Strings = {
   // artifacts
   'artifacts.download_archive': 'Alles herunterladen (.zip)',
 
+  // PDF-Report (ReportDialog)
+  'report.create': 'PDF-Report erstellen',
+  'report.title': 'Titel',
+  'report.default_title': 'Auswertungsbericht',
+  'report.sections': 'Abschnitte',
+  'report.section_words': 'Entitäten und Wörter',
+  'report.case_ref': 'Das Aktenzeichen „{ref}“ aus Ihrer Zweckangabe steht auf jeder Seite.',
+  'report.no_case_ref':
+    'Es ist kein Aktenzeichen angegeben. Soll eines auf jeder Seite stehen, tragen Sie es zuerst oben in der Kopfzeile unter „Zweck“ ein.',
+  'report.creating': 'Report wird erstellt…',
+  'report.submit': 'Erstellen',
+
   // downloads
   'downloads.transcript_txt': 'Transkript TXT',
   'downloads.keyframes_zip': 'Keyframes (ZIP)',
