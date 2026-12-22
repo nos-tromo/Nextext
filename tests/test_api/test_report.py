@@ -263,25 +263,6 @@ def test_only_the_chosen_sections_are_printed() -> None:
     assert _status(state, "summary") == ("ok", "Available")
 
 
-@pytest.mark.parametrize("raw", ["", " , ", "summary,unknown", "Summary"])
-def test_an_unknown_section_is_refused(raw: str) -> None:
-    """A typo must not silently print a shorter report.
-
-    Args:
-        raw: The query parameter.
-    """
-    with pytest.raises(ValueError, match="Unknown report section"):
-        report.parse_sections(raw)
-
-
-def test_sections_are_parsed_into_print_order() -> None:
-    """The request's order and repeats do not matter."""
-    assert report.parse_sections("transcript, summary,transcript") == [
-        ReportSection.SUMMARY,
-        ReportSection.TRANSCRIPT,
-    ]
-
-
 # --------------------------------------------------------------------------- #
 # Key data
 # --------------------------------------------------------------------------- #

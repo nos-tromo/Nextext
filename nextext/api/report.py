@@ -27,9 +27,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from markdown_it import MarkdownIt
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from nextext.api.jobs import JobState
 from nextext.api.report_strings import REPORT_STRINGS, Language
@@ -47,15 +48,18 @@ from nextext.utils.mappings_loader import language_name_from_code, load_mappings
 __all__ = [
     "REPORT_ARTIFACT",
     "ReportContext",
+    "ReportRequest",
     "ReportSection",
     "available_sections",
     "default_sections",
-    "parse_sections",
+    "printed_sections",
     "render_report_html",
     "render_report_pdf",
 ]
 
 REPORT_ARTIFACT = "report.pdf"
+
+MAX_TITLE_LENGTH = 200
 
 # Longest edge of the embedded pictures, enough for the size each prints at.
 _KEYFRAME_MAX_SIDE = 800
@@ -76,6 +80,20 @@ class ReportSection(StrEnum):
     FACES = "faces"
     WORDS = "words"
     TRANSCRIPT = "transcript"
+
+
+class ReportRequest(BaseModel):
+    """What the user chose for a report; every field may be left out.
+
+    Attributes:
+        title: The report's title; ``None`` or blank for the default one.
+        sections: The sections to print; ``None`` for :func:`default_sections`.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_TITLE_LENGTH)] | None = None
+    sections: Annotated[list[ReportSection], Field(min_length=1)] | None = None
 
 
 @dataclass(frozen=True)
@@ -133,22 +151,19 @@ def default_sections(state: JobState) -> list[ReportSection]:
     return [section for section in available_sections(state) if section is not ReportSection.FACES]
 
 
-def parse_sections(raw: str) -> list[ReportSection]:
-    """Parse the ``sections`` query parameter.
+def printed_sections(state: JobState, wanted: Collection[ReportSection] | None) -> list[ReportSection]:
+    """List the sections a report will print.
 
     Args:
-        raw: Comma-separated section names.
+        state: The completed job.
+        wanted: The sections asked for; ``None`` for the default ones.
 
     Returns:
-        list[ReportSection]: The named sections in print order, once each.
-
-    Raises:
-        ValueError: When a name is unknown or none is given.
+        list[ReportSection]: Those the job can fill, in print order, once each.
     """
-    names = {name.strip() for name in raw.split(",") if name.strip()}
-    if not names or not names <= {section.value for section in ReportSection}:
-        raise ValueError("Unknown report section.")
-    return [section for section in ReportSection if section.value in names]
+    if wanted is None:
+        return default_sections(state)
+    return [section for section in available_sections(state) if section in wanted]
 
 
 def render_report_pdf(state: JobState, sections: Collection[ReportSection], context: ReportContext) -> bytes:
