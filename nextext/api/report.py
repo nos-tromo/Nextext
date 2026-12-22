@@ -21,7 +21,6 @@ from __future__ import annotations
 import base64
 import html
 import os
-import unicodedata
 from collections import defaultdict
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
@@ -34,6 +33,7 @@ from markdown_it import MarkdownIt
 
 from nextext.api.jobs import JobState
 from nextext.api.report_strings import REPORT_STRINGS, Language
+from nextext.api.report_style import direction_attribute, report_style
 from nextext.api.schemas import HateSpeechFinding, JobResult, TranscriptSegment
 from nextext.audit import service_version
 from nextext.core.face_extraction import FaceEntry, FacesResult
@@ -64,7 +64,6 @@ _FACE_MAX_SIDE = 400
 # A transcript row up to this many characters per cell moves to the next page
 # whole; a longer one may split, or it would leave the page before it half empty.
 _KEEP_TOGETHER_CHARS = 700
-_RUNNING_NAME_CHARS = 70
 _EN_DASH = "\u2013"
 
 
@@ -87,11 +86,13 @@ class ReportContext:
         operator: Who asked for the report.
         case_ref: The case reference stated as the request's purpose, printed
             in the header of every page.
+        title: The report's title; ``None`` for the default one.
         generated_at: When the report was made.
     """
 
     operator: str
     case_ref: str | None = None
+    title: str | None = None
     generated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -204,24 +205,6 @@ def _esc(value: object) -> str:
     return "" if value is None else html.escape(str(value))
 
 
-def _dir(text: str) -> str:
-    """Return the ``dir`` attribute a text needs, judged by its first strong character.
-
-    Args:
-        text: The text of one element.
-
-    Returns:
-        str: ``' dir="rtl"'`` for right-to-left text, else ``""``.
-    """
-    for char in text:
-        direction = unicodedata.bidirectional(char)
-        if direction in ("R", "AL"):
-            return ' dir="rtl"'
-        if direction == "L":
-            return ""
-    return ""
-
-
 def _source_text(text: str) -> str:
     """Render source text as a block with its own writing direction.
 
@@ -231,7 +214,7 @@ def _source_text(text: str) -> str:
     Returns:
         str: A ``<div class="src">`` element.
     """
-    return f'<div class="src"{_dir(text)}>{_esc(text.strip())}</div>'
+    return f'<div class="src"{direction_attribute(text)}>{_esc(text.strip())}</div>'
 
 
 def _clock(seconds: float) -> str:
@@ -320,6 +303,7 @@ class _Report:
         self.context = context
         self.language: Language = language
         self.strings = REPORT_STRINGS[language]
+        self.title = context.title or self.strings["title"]
         self.available = available_sections(state)
         self.sections = [section for section in self.available if section in sections]
         faces = state.result.get("faces")
@@ -424,51 +408,59 @@ class _Report:
             ReportSection.WORDS: self._words,
             ReportSection.TRANSCRIPT: self._transcript,
         }
-        parts = [self._running(), self._head(), self._key_data(), self._analyses(), self._contents()]
+        parts = [self._head(), self._running(), self._analyses(), self._contents()]
         for number, section in enumerate(self.sections, start=1):
-            first = " first" if number == 1 else ""
-            parts.append(
-                f'<section class="{section.value}{first}"><h2 id="{section.value}"><span class="no">{number}</span>'
-                f"{_esc(self.t(f'section_{section.value}'))}</h2>{renderers[section]()}</section>"
-            )
+            page_start = " page-start" if number == 1 or section is ReportSection.TRANSCRIPT else ""
+            heading = self._numbered(number, self.t(f"section_{section.value}"))
+            parts.append(f'<h2 class="section{page_start}" id="{section.value}">{heading}</h2>{renderers[section]()}')
         name = self.state.file_name
         return (
             f'<!DOCTYPE html>\n<html lang="{self.language}">\n<head>\n<meta charset="utf-8">\n'
-            f"<title>{_esc(self.t('title'))} {_EN_DASH} {_esc(name)}</title>\n"
-            f"<style>{_STYLE.replace('__PAGE__', self.t('page'))}</style>\n</head>\n"
+            f"<title>{_esc(self.title)} {_EN_DASH} {_esc(name)}</title>\n"
+            f"<style>{report_style(self.t('page'))}{_STYLE}</style>\n</head>\n"
             f"<body>\n{''.join(parts)}\n</body>\n</html>\n"
         )
 
+    @staticmethod
+    def _numbered(number: int, heading: str) -> str:
+        """Set a section's heading behind its number, as the contents and the section print it.
+
+        Args:
+            number: The section's number.
+            heading: Its heading.
+
+        Returns:
+            str: The markup.
+        """
+        return f'<span class="sec-num">{number}</span>{_esc(heading)}'
+
     def _running(self) -> str:
-        """Build the elements the page margins repeat: file name, case reference, AI notice.
+        """Build the elements the page margins repeat: case reference and AI notice.
 
         Returns:
             str: The running elements.
         """
-        name = self.state.file_name
-        if len(name) > _RUNNING_NAME_CHARS:
-            name = f"{name[: _RUNNING_NAME_CHARS - 1]}…"
         case_ref = self.context.case_ref
-        case = f'<div class="run-case">{_esc(self.t("case_ref"))}: {_esc(case_ref)}</div>' if case_ref else ""
-        disclaimer = f'<div class="run-disclaimer">{_esc(self.t("disclaimer"))}</div>'
-        return f'<div class="run-name">{_esc(name)}</div>{case}{disclaimer}'
+        case = f'<div class="running-refnum">{_esc(self.t("case_ref"))}: {_esc(case_ref)}</div>' if case_ref else ""
+        return f'{case}<div class="running-disclaimer">{_esc(self.t("disclaimer"))}</div>'
 
     def _head(self) -> str:
-        """Build the title block.
+        """Build the title block: title, file name and key data.
 
         Returns:
-            str: Title and file name.
+            str: The markup.
         """
-        return f'<header><h1>{_esc(self.t("title"))}</h1><p class="file">{_esc(self.state.file_name)}</p></header>'
+        name = f'<div class="report-subject">{_esc(self.state.file_name)}</div>'
+        return f'<h1 class="report-title">{_esc(self.title)}</h1>{name}{self._key_data()}'
 
     def _key_data(self) -> str:
         """Build the key-data table: the file, its processing and what processed it.
 
         Returns:
-            str: The table with its heading.
+            str: The table.
         """
         result, options = self.result, self.state.options
-        rows: list[tuple[str, str]] = [(self.t("file"), _esc(self.state.file_name))]
+        rows: list[tuple[str, str]] = []
         if self.state.source_file_hash:
             digest = self.state.source_file_hash.removeprefix("sha256:")
             rows.append((self.t("sha256"), f'<span class="mono">{_esc(digest)}</span>'))
@@ -488,7 +480,7 @@ class _Report:
         rows.append((self.t("software"), f"Nextext {_esc(service_version())}"))
         rows.extend((label, _esc(model)) for label, model in self._models())
         body = "".join(f"<tr><th>{_esc(label)}</th><td>{value}</td></tr>" for label, value in rows)
-        return f'<h3 class="front">{_esc(self.t("key_data"))}</h3><table class="facts">{body}</table>'
+        return f'<table class="facts">{body}</table>'
 
     def _timestamp(self, moment: datetime) -> str:
         """Format a moment in UTC.
@@ -538,7 +530,7 @@ class _Report:
             rows.append(
                 f'<tr class="{status.level}"><th>{_esc(self.t(f"analysis_{status.key}"))}</th><td>{text}</td></tr>'
             )
-        return f'<h3 class="front">{_esc(self.t("analyses"))}</h3><table class="facts">{"".join(rows)}</table>'
+        return f'<div class="front-head">{_esc(self.t("analyses"))}</div><table class="facts">{"".join(rows)}</table>'
 
     def _statuses(self) -> list[_Status]:
         """Work out the status of every analysis, in pipeline order.
@@ -740,12 +732,14 @@ class _Report:
         """
         if len(self.sections) < 2:
             return ""
-        items = "".join(
-            f'<li><a href="#{section.value}"><span class="no">{number}</span>'
-            f"{_esc(self.t(f'section_{section.value}'))}</a></li>"
-            for number, section in enumerate(self.sections, start=1)
-        )
-        return f'<nav><h3 class="front">{_esc(self.t("contents"))}</h3><ul>{items}</ul></nav>'
+        items: list[str] = []
+        for number, section in enumerate(self.sections, start=1):
+            label = self.t(f"section_{section.value}")
+            if section is ReportSection.HATE_SPEECH:
+                label += f" ({self.number(len(self.result.hate_speech_findings or []))})"
+            items.append(f'<li><a href="#{section.value}">{self._numbered(number, label)}</a></li>')
+        head = f'<div class="toc-head">{_esc(self.t("contents"))}</div>'
+        return f'<nav class="toc">{head}<ul>{"".join(items)}</ul></nav>'
 
     def _basis(self, *, captions: bool = False) -> str:
         """Say which text an analysis worked on.
@@ -766,7 +760,7 @@ class _Report:
             sources.append(self.t("source_captions"))
         if not sources:
             return ""
-        return f'<p class="basis">{_esc(self.t("basis", sources=self.t("and").join(sources)))}</p>'
+        return f'<p class="lead-in">{_esc(self.t("basis", sources=self.t("and").join(sources)))}</p>'
 
     def _summary(self) -> str:
         """Render the summary.
@@ -775,7 +769,8 @@ class _Report:
             str: The section's body.
         """
         text = self.result.summary or ""
-        return f'{self._basis(captions=True)}<div class="prose"{_dir(text)}>{_markdown().render(text)}</div>'
+        prose = f'<div class="prose"{direction_attribute(text)}>{_markdown().render(text)}</div>'
+        return f"{self._basis(captions=True)}{prose}"
 
     def _hate_speech(self) -> str:
         """Render the findings, numbered, in the order of the job's result.
@@ -785,7 +780,7 @@ class _Report:
         """
         findings = self.result.hate_speech_findings or []
         items = "".join(self._finding(number, finding) for number, finding in enumerate(findings, start=1))
-        return f'<p class="basis">{_esc(self.t("hate_intro"))}</p>{items}'
+        return f'<p class="lead-in">{_esc(self.t("hate_intro"))}</p>{items}'
 
     def _finding(self, number: int, finding: HateSpeechFinding) -> str:
         """Render one finding as a table under a repeating title bar.
@@ -801,21 +796,48 @@ class _Report:
         category = self.strings.get(f"hate_category_{finding.category}", finding.category)
         confidence = self.t("confidence", level=self.t(f"confidence_{finding.confidence}"))
         where = [part for part in (finding.start, self.t("hate_frame") if framed else finding.speaker) if part]
-        rows = [(self.t("description" if framed else "quote"), _source_text(finding.text))]
-        if finding.translation:
-            rows.append((self.t("translation"), _source_text(finding.translation)))
-        if finding.reason:
-            rows.append((self.t("reason"), _source_text(finding.reason)))
         picture = self._frame_at(finding.start) if framed else None
+        text = finding.text.strip()
         if picture is not None:
-            rows.insert(0, (self.t("hate_frame"), _image(picture, _KEYFRAME_MAX_SIDE)))
-        body = "".join(f"<tr><th>{_esc(label)}</th><td>{value}</td></tr>" for label, value in rows)
+            lead = (
+                '<tr class="f-media"><td colspan="2"><table class="media-grid"><colgroup><col class="m-fig"><col>'
+                '</colgroup><tr><td class="m-fig"><figure class="evidence lead">'
+                f"{_image(picture, _KEYFRAME_MAX_SIDE)}</figure></td><td>"
+                f'<div class="m-label">{_esc(self.t("description"))}</div>'
+                f'<div class="m-val"{direction_attribute(text)}>{_esc(text)}</div></td></tr></table></td></tr>'
+            )
+        elif framed:
+            lead = self._finding_row("description", text)
+        else:
+            lead = f'<tr><td colspan="2" class="f-text"{direction_attribute(text)}>{_esc(text)}</td></tr>'
+        rows = [lead]
+        if finding.translation:
+            rows.append(self._finding_row("translation", finding.translation))
+        if finding.reason:
+            rows.append(self._finding_row("reason", finding.reason))
         return (
-            '<table class="finding"><colgroup><col class="label"><col></colgroup>'
-            f'<thead><tr><td colspan="2"><span class="no">#{number}</span>'
-            f'<span class="tag">{_esc(category)}</span><span class="tag {finding.confidence}">{_esc(confidence)}</span>'
-            f'<span class="where">{_esc(" · ".join(where))}</span></td></tr></thead><tbody>{body}</tbody></table>'
+            '<div class="item"><table class="finding"><colgroup><col class="f-key"><col></colgroup>'
+            f'<thead><tr class="f-head"><td colspan="2"><span class="f-num">#{number}</span>'
+            f'<span class="badge">{_esc(category)}</span>'
+            f'<span class="badge conf-{finding.confidence}">{_esc(confidence)}</span>'
+            f'<span class="f-where">{_esc(" · ".join(where))}</span></td></tr></thead>'
+            f"<tbody>{''.join(rows)}</tbody></table></div>"
         )
+
+    def _finding_row(self, label: str, text: str) -> str:
+        """Render one labelled row of model-written text.
+
+        Args:
+            label: The label's name in :data:`REPORT_STRINGS`.
+            text: The text.
+
+        Returns:
+            str: The table row; a short one moves to the next page whole.
+        """
+        text = text.strip()
+        keep = ' class="f-keep"' if len(text) <= _KEEP_TOGETHER_CHARS else ""
+        value = f'<td class="f-val f-prose"{direction_attribute(text)}>{_esc(text)}</td>'
+        return f'<tr{keep}><td class="f-key">{_esc(self.t(label))}</td>{value}</tr>'
 
     def _frame_at(self, start: str | None) -> bytes | None:
         """Find the keyframe a finding was judged from, by its printed time.
@@ -853,7 +875,7 @@ class _Report:
             f"<figcaption>{_clock(time) if time is not None else ''}</figcaption></figure>"
             for time, jpeg in rest
         )
-        heading = f"<h3>{_esc(self.t('frames_undescribed'))}</h3>" if rows else ""
+        heading = f'<h3 class="part">{_esc(self.t("frames_undescribed"))}</h3>' if rows else ""
         return f'{described}{heading}<div class="grid">{grid}</div>'
 
     def _face_name(self, entry: FaceEntry) -> str:
@@ -887,7 +909,7 @@ class _Report:
             f"<div>{_esc(self.t('on_screen'))}: {self._spans(entry.appearances)}</div></td></tr>"
             for entry in self.faces.entries
         )
-        return f'<p class="basis">{_esc(" ".join(notes))}</p><table class="frames faces">{rows}</table>'
+        return f'<p class="lead-in">{_esc(" ".join(notes))}</p><table class="frames faces">{rows}</table>'
 
     @staticmethod
     def _spans(appearances: Iterable[tuple[float, float]]) -> str:
@@ -920,7 +942,7 @@ class _Report:
             ordered = sorted(groups.items(), key=lambda group: -sum(count for _, count in group[1]))
             rows = "".join(self._entity_row(category, entities) for category, entities in ordered)
             parts.append(
-                f"<h3>{_esc(self.t('entities'))}</h3>"
+                f'<h3 class="part">{_esc(self.t("entities"))}</h3>'
                 f'<table class="entities"><thead><tr><th>{_esc(self.t("category"))}</th>'
                 f"<th>{_esc(self.t('entities_mentions'))}</th></tr></thead><tbody>{rows}</tbody></table>"
             )
@@ -931,7 +953,7 @@ class _Report:
             columns = "".join(
                 '<td><table class="bars">'
                 + "".join(
-                    f'<tr><td class="word"{_dir(word.word)}>{_esc(word.word)}</td><td class="track">'
+                    f'<tr><td class="word"{direction_attribute(word.word)}>{_esc(word.word)}</td><td class="track">'
                     f'<div class="bar" style="width:{max(1.0, 100 * word.count / peak):.1f}%"></div></td>'
                     f'<td class="num">{self.number(word.count)}</td></tr>'
                     for word in column
@@ -940,7 +962,7 @@ class _Report:
                 for column in (words[:half], words[half:])
             )
             parts.append(
-                f'<div class="words-block"><h3>{_esc(self.t("frequent_words"))}</h3>'
+                f'<div class="words-block"><h3 class="part">{_esc(self.t("frequent_words"))}</h3>'
                 f'<table class="pair"><tr>{columns}</tr></table></div>'
             )
         return "".join(parts)
@@ -968,9 +990,9 @@ class _Report:
         Returns:
             str: The section's body.
         """
-        head = [f'<th class="time">{_esc(self.t("time"))}</th>']
+        head = [f'<th class="t-time">{_esc(self.t("time"))}</th>']
         if self.speakers:
-            head.append(f'<th class="speaker">{_esc(self.t("speaker"))}</th>')
+            head.append(f'<th class="t-speaker">{_esc(self.t("speaker"))}</th>')
         if self.has_translation:
             source = self.language_name(self.result.resolved_src_lang)
             target = self.language_name(self.result.transcript_language)
@@ -991,95 +1013,27 @@ class _Report:
             str: The table row.
         """
         end = f'<div class="end">{_EN_DASH}{_esc(segment.end)}</div>' if segment.end else ""
-        cells = [f'<td class="time">{_esc(segment.start)}{end}</td>']
+        cells = [f'<td class="t-time">{_esc(segment.start)}{end}</td>']
         if self.speakers:
-            cells.append(f'<td class="speaker">{_esc(segment.speaker)}</td>')
-        cells.append(f"<td>{_source_text(segment.text)}</td>")
+            cells.append(f'<td class="t-speaker">{_esc(segment.speaker)}</td>')
         translation = segment.translation or ""
-        if self.has_translation:
-            cells.append(f"<td>{_source_text(translation)}</td>")
+        for text in (segment.text, translation) if self.has_translation else (segment.text,):
+            cells.append(f'<td class="t-text"{direction_attribute(text)}>{_esc(text.strip())}</td>')
         keep = max(len(segment.text), len(translation)) <= _KEEP_TOGETHER_CHARS
         return f"<tr{' class="keep"' if keep else ''}>{''.join(cells)}</tr>"
 
 
-# Emoji are left to fontconfig's fallback: naming the emoji font here would make
-# Pango draw digits from it too. Tables use a fixed layout, since automatic
-# layout measures every cell of a transcript of thousands of rows.
+# What only this report prints, after the stylesheet it shares with docint's.
 _STYLE = """
-@page {
-  size: A4;
-  margin: 2.3cm 1.8cm 2cm;
-  @top-left { content: element(name); }
-  @top-right { content: element(case); }
-  @bottom-left { content: element(disclaimer); }
-  @bottom-right {
-    content: "__PAGE__ " counter(page) " / " counter(pages);
-    font: 8pt 'Noto Sans', 'DejaVu Sans', Arial, sans-serif; color: #666;
-  }
-}
-/* The first page carries the file name in its title block. */
-@page :first { @top-left { content: none; } }
-* { box-sizing: border-box; }
-body {
-  margin: 0; color: #1c1c1c; font-size: 9.5pt; line-height: 1.45;
-  font-family: 'Noto Sans', 'Noto Sans CJK SC', 'DejaVu Sans', Arial, sans-serif;
-}
-.run-name, .run-case, .run-disclaimer { font-size: 8pt; color: #666; white-space: nowrap; }
-.run-name { position: running(name); }
-.run-case { position: running(case); color: #1c1c1c; font-weight: 600; }
-/* Not named "note": WeasyPrint 70 prints a running element of that name in the text as well. */
-.run-disclaimer { position: running(disclaimer); }
-header { border-bottom: 1.5pt solid #9b6b08; padding-bottom: 8pt; margin-bottom: 14pt; }
-h1 { font-size: 21pt; font-weight: 600; line-height: 1.2; margin: 0; }
-.file { font-size: 11pt; color: #555; margin: 3pt 0 0; overflow-wrap: break-word; }
-h2 { font-size: 14pt; font-weight: 600; line-height: 1.25; margin: 0 0 7pt; break-after: avoid; }
-h3 { font-size: 10.5pt; font-weight: 600; margin: 12pt 0 4pt; break-after: avoid; }
-h3.front { margin-top: 14pt; bookmark-level: none; }
-.no { color: #9b6b08; margin-right: 7pt; }
-section { margin-top: 24pt; }
-section.first, section.transcript { break-before: page; margin-top: 0; }
-.basis { color: #666; font-size: 8.5pt; margin: 0 0 8pt; break-after: avoid; }
-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-td, th { text-align: left; vertical-align: top; overflow-wrap: break-word; }
 .src { white-space: pre-line; }
-[dir="rtl"] { direction: rtl; text-align: right; }
 .mono { font-family: 'DejaVu Sans Mono', 'Liberation Mono', monospace; font-size: 7.5pt; }
-/* Key data and analyses */
-.facts th { width: 46mm; font-weight: 400; color: #666; }
-.facts th, .facts td { padding: 2.5pt 6pt 2.5pt 0; border-bottom: .5pt solid #e4e4e4; }
-.facts tr { break-inside: avoid; }
-.facts .off td { color: #666; }
-.facts .gap td { font-weight: 600; color: #8a1c1c; }
-.facts .omitted { font-weight: 400; color: #666; }
-/* Contents. Floated page numbers: a target-counter in a flex item prints 0. */
-nav { break-inside: avoid; }
-nav ul { list-style: none; margin: 0; padding: 0; }
-nav li { padding: 2pt 0; border-bottom: .5pt solid #e4e4e4; }
-nav a { color: #1c1c1c; text-decoration: none; }
-nav a::after { content: target-counter(attr(href), page); float: right; color: #666; }
-/* Summary */
-.prose p { margin: 0 0 6pt; orphans: 3; widows: 3; }
-.prose ul, .prose ol { margin: 0 0 6pt; padding-left: 14pt; }
-.prose h1, .prose h2, .prose h3, .prose h4, .prose h5, .prose h6 {
-  font-size: 10pt; font-weight: 600; margin: 8pt 0 3pt; bookmark-level: none;
-}
-/* Findings: the title bar is the table's head, so it never ends a page alone and
-   repeats over a finding that continues on the next one. */
-.finding { margin: 0 0 10pt; border: .5pt solid #d4d4d4; }
-.finding thead td { background: #f4f2ed; padding: 4pt 7pt; }
-.finding .no { font-weight: 600; }
-.finding .label { width: 30mm; }
-.finding tbody th { font-weight: 400; color: #666; font-size: 8.5pt; }
-.finding tbody th, .finding tbody td { padding: 3.5pt 7pt; border-top: .5pt solid #e4e4e4; }
-.finding img { max-width: 80mm; max-height: 60mm; }
-.tag {
-  font-size: 8.5pt; padding: 1pt 5pt; border-radius: 2pt; margin-right: 5pt;
-  background: #fff; border: .5pt solid #d4d4d4;
-}
-.tag.high { background: #f6dede; border-color: #e3b9b9; color: #7a1717; }
-.where { float: right; color: #444; }
+/* Analyses: what is missing stands out, what nobody asked for steps back. */
+.facts .off td, .facts .omitted { color: #666; }
+.facts .gap td { font-weight: 600; }
+.facts .omitted { font-weight: 400; }
 /* Pictures */
-.frames td { padding: 5pt 0; border-bottom: .5pt solid #e4e4e4; }
+table.frames { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9.5pt; }
+.frames td { padding: 5pt 0; border-bottom: 1px solid #e6e6e6; vertical-align: top; overflow-wrap: break-word; }
 .frames tr { break-inside: avoid; }
 .frames .pic { width: 68mm; padding-right: 6mm; }
 .frames .pic img { display: block; max-width: 62mm; max-height: 62mm; }
@@ -1091,22 +1045,24 @@ nav a::after { content: target-counter(attr(href), page); float: right; color: #
 .grid img { display: block; max-width: 41mm; max-height: 41mm; }
 .grid figcaption { font-size: 8pt; color: #666; margin-top: 1pt; }
 /* Entities and words */
-.entities th { font-size: 8.5pt; font-weight: 600; border-bottom: .75pt solid #1c1c1c; padding: 2pt 6pt 2pt 0; }
-.entities td { padding: 3pt 6pt 3pt 0; border-bottom: .5pt solid #e4e4e4; }
+table.entities { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9.5pt; }
+.entities th, .entities td {
+  border: 1px solid #e6e6e6; padding: 2pt 6pt; text-align: left; vertical-align: top; overflow-wrap: break-word;
+}
+.entities th { background: #f7f7f7; font-size: 8.5pt; font-weight: 600; color: #444; }
 .entities th:first-child { width: 46mm; }
 .words-block { break-inside: avoid; }
-.pair > tbody > tr > td { padding-right: 8mm; }
+table.pair, table.bars { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9.5pt; }
+.pair > tbody > tr > td { padding: 0 8mm 0 0; vertical-align: top; }
 .pair > tbody > tr > td:last-child { padding-right: 0; }
-.bars td { padding: 1.5pt 0; vertical-align: middle; line-height: 1.2; }
+.bars td { padding: 1.5pt 0; vertical-align: middle; line-height: 1.2; overflow-wrap: break-word; }
 .bars .word { width: 32mm; padding-right: 3mm; }
-.bars .track { border-left: .5pt solid #b5b5b5; }
-.bars .bar { height: 6.5pt; background: #9b6b08; border-radius: 0 2pt 2pt 0; }
+.bars .track { border-left: 1px solid #aaa; }
+.bars .bar { height: 6.5pt; background: #777; border-radius: 0 2pt 2pt 0; }
 .bars .num { width: 11mm; text-align: right; color: #444; font-variant-numeric: tabular-nums; }
-/* Transcript */
-.transcript th { font-size: 8.5pt; font-weight: 600; border-bottom: .75pt solid #1c1c1c; padding: 2pt 8pt 3pt 0; }
-.transcript td { padding: 4pt 8pt 4pt 0; border-bottom: .5pt solid #e4e4e4; }
+/* Transcript: narrow time and speaker columns leave room for two languages. */
 .transcript .keep { break-inside: avoid; }
-.transcript .time { width: 17mm; font-variant-numeric: tabular-nums; }
-.transcript .speaker { width: 23mm; }
-.transcript .end { color: #777; font-size: 8pt; }
+.transcript .t-time { width: 19mm; font-variant-numeric: tabular-nums; }
+.transcript .t-speaker { width: 25mm; }
+.transcript .end { color: #666; font-size: 8pt; }
 """

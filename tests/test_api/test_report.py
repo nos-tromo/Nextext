@@ -7,6 +7,7 @@ missing.
 
 from __future__ import annotations
 
+import hashlib
 import html
 import io
 import re
@@ -19,7 +20,7 @@ import pandas as pd
 import pytest
 from PIL import Image
 
-from nextext.api import report
+from nextext.api import report, report_style
 from nextext.api.jobs import JobState
 from nextext.api.report import ReportContext, ReportSection
 from nextext.api.report_strings import REPORT_STRINGS
@@ -294,11 +295,37 @@ def test_the_key_data_names_file_origin_and_models() -> None:
         assert value in body
 
 
+def test_the_title_can_be_chosen_and_stays_text() -> None:
+    """A title of the reader's own replaces the default one; the file is named under either."""
+    own = report.render_report_html(_state(), [], ReportContext(operator="m.muster", title="Forum <b>Nord</b>"))
+
+    assert (
+        '<h1 class="report-title">Forum &lt;b&gt;Nord&lt;/b&gt;</h1><div class="report-subject">clip.mp4</div>' in own
+    )
+    assert "<title>Forum &lt;b&gt;Nord&lt;/b&gt; \u2013 clip.mp4</title>" in own
+    assert '<h1 class="report-title">Analysis report</h1>' in _render(_state())
+
+
+def test_sections_carry_the_number_their_contents_entry_shows() -> None:
+    """Both read alike, and the contents count the findings."""
+    body = _render(_state(summary="Text.", hate_speech_findings=[FINDING, FINDING]))
+
+    assert '<a href="#hate_speech"><span class="sec-num">2</span>Hate speech findings (2)</a>' in body
+    assert 'id="hate_speech"><span class="sec-num">2</span>Hate speech findings</h2>' in body
+
+
+def test_the_shared_style_matches_docint() -> None:
+    """The file is docint's ``docint/core/state/report_style.py`` byte for byte: change both, then this hash."""
+    digest = hashlib.sha256(Path(report_style.__file__).read_bytes()).hexdigest()
+
+    assert digest == "971cd46be27a27d4ea08e8b7fc4cbfb3e038f33b1c4b74db7eaf497ed5163eef"
+
+
 def test_without_a_case_reference_the_header_names_none() -> None:
     """An empty label would look like a missing value."""
     body = _render(_state(), context=ReportContext(operator="m.muster"))
 
-    assert "Case no." not in body
+    assert "running-refnum" not in body
 
 
 def test_an_unused_language_model_is_not_named() -> None:
@@ -495,9 +522,9 @@ def test_right_to_left_text_gets_its_direction_per_cell() -> None:
 
     body = _render(state)
 
-    assert '<div class="src" dir="rtl">متى' in body
-    assert '<div class="src">12 Zeilen' in body
-    assert '<div class="src">Wann?' in body
+    assert '<td class="t-text" dir="rtl">متى' in body
+    assert '<td class="t-text">12 Zeilen' in body
+    assert '<td class="t-text">Wann?' in body
 
 
 def test_a_finding_shows_category_confidence_and_place() -> None:

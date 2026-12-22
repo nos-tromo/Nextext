@@ -1,9 +1,8 @@
 """The PDF report's wording, in the languages ``RESPONSE_LANGUAGE`` knows.
 
 The report is rendered by the backend, so its labels live here rather than in
-the SPA's catalogs. Names of analyses follow the SPA's, and the hate-speech
-categories and confidence levels follow docint's report, so a reader meets one
-vocabulary.
+the SPA's catalogs. Names of analyses follow the SPA's; every label docint's
+report prints too is worded as there, so a reader meets one vocabulary.
 """
 
 from __future__ import annotations
@@ -17,8 +16,8 @@ Language = Literal["en", "de"]
 REPORT_STRINGS: Final[dict[Language, dict[str, str]]] = {
     "en": {
         "title": "Analysis report",
-        "case_ref": "Case no.",
-        "disclaimer": "AI-generated, verify before use",
+        "case_ref": "File ref.",
+        "disclaimer": "AI-generated content",
         "page": "Page",
         "datetime": "%Y-%m-%d %H:%M (UTC)",
         "thousands": ",",
@@ -28,17 +27,15 @@ REPORT_STRINGS: Final[dict[Language, dict[str, str]]] = {
         "source_translation": "translation ({language})",
         "source_captions": "image descriptions",
         # Key data
-        "key_data": "Key data",
-        "file": "File",
         "sha256": "SHA-256",
         "source_language": "Language of the recording",
         "detected": "{language} (detected automatically)",
         "translated_to": "Translated into",
         "extent": "Extent",
         "extent_until": "{segments}, up to {end}",
-        "processed_at": "Processed on",
-        "generated_at": "Report created on",
-        "operator": "Created by",
+        "processed_at": "Processed",
+        "generated_at": "Generated",
+        "operator": "Operator",
         "software": "Software",
         "model_asr": "Transcription model",
         "model_text": "Language model",
@@ -104,13 +101,12 @@ REPORT_STRINGS: Final[dict[Language, dict[str, str]]] = {
         "section_words": "Entities and words",
         "section_transcript": "Transcript",
         "hate_intro": (
-            "Flagged are passages that demean people for belonging to a group, where the model judges that the "
-            "speaker shares that view. Quotes and reports about hate are not meant to be flagged."
+            "The model flags passages that demean or threaten people for belonging to a group and share that view "
+            "themselves. Quotes and reports about hate are not meant to be flagged."
         ),
         "hate_frame": "Video image",
-        "quote": "Quote",
         "description": "Image description",
-        "translation": "Translation",
+        "translation": "Machine translation",
         "reason": "Reason",
         "confidence": "Confidence: {level}",
         "frames_undescribed": "Images without a description",
@@ -157,7 +153,7 @@ REPORT_STRINGS: Final[dict[Language, dict[str, str]]] = {
     "de": {
         "title": "Auswertungsbericht",
         "case_ref": "Az.",
-        "disclaimer": "KI-generiert, vor Verwendung prüfen",
+        "disclaimer": "KI-generierte Inhalte",
         "page": "Seite",
         "datetime": "%d.%m.%Y %H:%M (UTC)",
         "thousands": ".",
@@ -166,17 +162,15 @@ REPORT_STRINGS: Final[dict[Language, dict[str, str]]] = {
         "source_transcript": "Transkript",
         "source_translation": "Übersetzung ({language})",
         "source_captions": "Bildbeschreibungen",
-        "key_data": "Eckdaten",
-        "file": "Datei",
         "sha256": "SHA-256",
         "source_language": "Sprache der Aufnahme",
         "detected": "{language} (automatisch erkannt)",
         "translated_to": "Übersetzt in",
         "extent": "Umfang",
         "extent_until": "{segments}, bis {end}",
-        "processed_at": "Verarbeitet am",
-        "generated_at": "Bericht erstellt am",
-        "operator": "Erstellt von",
+        "processed_at": "Verarbeitet",
+        "generated_at": "Erstellt",
+        "operator": "Bearbeiter/-in",
         "software": "Software",
         "model_asr": "Transkriptionsmodell",
         "model_text": "Sprachmodell",
@@ -232,7 +226,7 @@ REPORT_STRINGS: Final[dict[Language, dict[str, str]]] = {
         "skip_asr_all_segments_filtered": "nur Geräusche ohne Sprache erkannt",
         "skip_no_audio_stream": "die Datei hat keine Tonspur",
         "skip_unknown": "keine auswertbare Sprache in der Datei",
-        "contents": "Inhalt",
+        "contents": "Inhaltsverzeichnis",
         "section_summary": "Zusammenfassung",
         "section_hate_speech": "Hatespeech-Funde",
         "section_visual_context": "Visueller Kontext",
@@ -240,14 +234,12 @@ REPORT_STRINGS: Final[dict[Language, dict[str, str]]] = {
         "section_words": "Entitäten und Wörter",
         "section_transcript": "Transkript",
         "hate_intro": (
-            "Markiert sind Stellen, die Menschen wegen ihrer Gruppenzugehörigkeit herabwürdigen und die sich die "
-            "sprechende Person nach Einschätzung des Modells zu eigen macht. Zitate und Berichte über Hass sollen "
-            "nicht markiert werden."
+            "Das Modell markiert Stellen, die Menschen wegen ihrer Gruppenzugehörigkeit herabwürdigen oder bedrohen "
+            "und sich diese Haltung zu eigen machen. Zitate und Berichte über Hass sollen nicht markiert werden."
         ),
         "hate_frame": "Videobild",
-        "quote": "Zitat",
         "description": "Bildbeschreibung",
-        "translation": "Übersetzung",
+        "translation": "Maschinelle Übersetzung",
         "reason": "Begründung",
         "confidence": "Konfidenz: {level}",
         "frames_undescribed": "Bilder ohne Beschreibung",
@@ -267,7 +259,7 @@ REPORT_STRINGS: Final[dict[Language, dict[str, str]]] = {
         "entities_mentions": "Entitäten (Nennungen)",
         "frequent_words": "Häufigste Wörter",
         "time": "Zeit",
-        "speaker": "Sprecher",
+        "speaker": "Sprecher/-in",
         "text": "Text",
         "original": "Original ({language})",
         "translation_to": "Maschinelle Übersetzung ({language})",
