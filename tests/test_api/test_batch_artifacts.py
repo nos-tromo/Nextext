@@ -118,6 +118,20 @@ def test_batch_archive_nests_jobs_in_distinct_folders(
         assert any(name.startswith(f"{folder}/") and name.endswith("_transcript.csv") for name in names)
 
 
+def test_batch_archive_keeps_a_file_named_like_a_numbered_folder(
+    stub_app_client: tuple[TestClient, JobManager],
+) -> None:
+    """``clip_2.wav`` and the second ``clip.wav`` do not share a folder."""
+    client, _ = stub_app_client
+    for name in ("clip_2.wav", "clip.wav", "clip.wav"):
+        _wait(client, _submit(client, name))
+
+    archive = zipfile.ZipFile(io.BytesIO(client.get("/api/v1/jobs/batch/archive.zip").content))
+    names = archive.namelist()
+    assert len(names) == len(set(names))
+    assert {name.split("/", 1)[0] for name in names} == {"clip", "clip_2", "clip_2_2"}
+
+
 def test_batch_docint_returns_404_when_no_completed_jobs(
     stub_app_client: tuple[TestClient, JobManager],
 ) -> None:
