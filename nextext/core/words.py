@@ -1,5 +1,6 @@
 """Word-level analysis: counts and word clouds via spaCy."""
 
+import unicodedata
 from collections import Counter
 
 import arabic_reshaper
@@ -23,6 +24,24 @@ from nextext.utils.model_loader import (
 )
 
 load_dotenv()
+
+_JOINERS: str = "\u200c\u200d"
+
+
+def _is_word(text: str) -> bool:
+    """Tell whether a token is a word: letters, with their vowel signs and joiners.
+
+    ``str.isalpha`` alone rejects a word that carries a vowel sign (Arabic,
+    Hindi) or a zero-width non-joiner (common inside Persian words).
+
+    Args:
+        text (str): The token.
+
+    Returns:
+        bool: Whether the token is a word.
+    """
+    letters = "".join(char for char in text if char not in _JOINERS and not unicodedata.category(char).startswith("M"))
+    return letters.isalpha()
 
 
 class WordCounter:
@@ -138,6 +157,9 @@ class WordCounter:
     def lemmatize_doc(self) -> None:
         """Tokenize and lemmatize the text.
 
+        A language without a spaCy model of its own gets the multilingual one,
+        which has no lemmas: its words are counted as they are written.
+
         Populates ``self.tokenized_doc`` and ``self.tokenized_nouns`` as a
         side effect; returns nothing.
         """
@@ -149,10 +171,12 @@ class WordCounter:
 
         if self.language == "ar":
             # No lemmatization or POS tagging for Arabic
-            self.tokenized_doc = [token.text for token in self.doc if token.is_alpha]
+            self.tokenized_doc = [token.text for token in self.doc if _is_word(token.text)]
             self.tokenized_nouns = []  # Can't extract nouns without POS
         else:
-            self.tokenized_doc = [token.lemma_.lower() for token in self.doc if token.is_alpha and not token.is_stop]
+            self.tokenized_doc = [
+                (token.lemma_ or token.text).lower() for token in self.doc if _is_word(token.text) and not token.is_stop
+            ]
             self.tokenized_nouns = [
                 token
                 for token in self.tokenized_doc
