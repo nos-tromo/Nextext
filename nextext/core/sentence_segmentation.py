@@ -3,14 +3,15 @@
 Whisper transcribes some scripts (notably Arabic) with essentially no terminal
 punctuation, so ``_merge_transcriptions_by_sentence`` cannot find sentence
 boundaries and rows grow to whole speaker turns. This agent asks ``TEXT_MODEL``
-(via :class:`nextext.core.openai_cfg.InferencePipeline`) to classify sentence
-boundaries over the contiguous word stream, returning ``index:code`` pairs
-(never text), and rebuilds the segment list so each segment is one sentence with
-a restored terminal mark. It is fail-soft: any failure degrades to emitting the
-run as a single segment.
+(via :class:`nextext.core.openai_cfg.InferencePipeline`) to write the contiguous
+word stream with one sentence per line, takes nothing from the reply but where
+the sentences end and with which mark, and rebuilds the segment list so each
+segment is one sentence. Words and times stay Whisper's. It is fail-soft: where
+the model is unreachable or its reply unusable, Whisper's own segments stay.
 """
 
-import re
+from bisect import bisect_left
+from difflib import SequenceMatcher
 from typing import Any
 
 from loguru import logger
@@ -44,77 +45,194 @@ def terminal_punctuation_ratio(text: str) -> float:
     return marks / len(words)
 
 
-_TYPE_TO_MARK: dict[str, str] = {"S": ".", "Q": "؟", "E": "!"}
-_DEFAULT_MARK: str = "."
-_SEGMENT_WORD_BUDGET: int = 400
-# Must comfortably exceed the number of "index:code" pairs a _SEGMENT_WORD_BUDGET-word window can produce.
-_SEGMENT_MAX_TOKENS: int = 512
+_QUESTION_MARKS: str = "?؟？"  # noqa: RUF001 - Arabic and fullwidth marks
+_EXCLAMATION_MARKS: str = "!！"  # noqa: RUF001 - fullwidth mark
+_SEGMENT_WORD_BUDGET: int = 150
+# Leaves room for a reasoning model's thinking, which counts against the cap.
+_SEGMENT_MAX_TOKENS: int = 4096
+_MIN_COPIED: float = 0.8
+_MIN_WORDS_PER_SENTENCE: int = 3
+_MAX_FAILURES_IN_A_ROW: int = 3
 
 
-def _parse_boundaries(reply: str, window_len: int) -> list[tuple[int, str]]:
-    """Parse a model reply of ``index:code`` pairs into sanitized boundaries.
+def _parse_sentences(reply: str, words: list[str]) -> list[tuple[int, str]] | None:
+    """Find where the reply's lines end in the words the model was given.
 
-    Keeps only pairs whose index is within ``[0, window_len)``; maps the type
-    code via :data:`_TYPE_TO_MARK` (unknown/absent → ``.``); dedupes by index
-    (first wins) and sorts ascending.
+    Letters and digits are compared, not words, so a changed word, other
+    capitals or a script written without spaces do not lose the alignment.
 
     Args:
-        reply (str): The raw model reply, e.g. ``"4:S, 9:Q"``.
-        window_len (int): Number of tokens in the window (index upper bound).
+        reply (str): The model reply, one sentence per line.
+        words (list[str]): The words of the window, in order.
 
     Returns:
-        list[tuple[int, str]]: Ascending ``(index, mark)`` pairs; possibly empty.
+        list[tuple[int, str]] | None: Ascending ``(inclusive_end_index, mark)``
+            pairs, the last one at the last word; ``None`` when the reply is not
+            a copy of the words or makes nearly every word a sentence.
     """
-    marks_by_index: dict[int, str] = {}
-    for index_text, code in re.findall(r"(-?\d+)\s*:\s*([A-Za-z])", reply):
-        index = int(index_text)
-        if not 0 <= index < window_len:
+    source: list[str] = []
+    owners: list[int] = []
+    for index, word in enumerate(words):
+        for char in word.casefold():
+            if char.isalnum():
+                source.append(char)
+                owners.append(index)
+
+    copied: list[str] = []
+    line_ends: list[tuple[int, str]] = []
+    for line in reply.splitlines():
+        letters = [char for char in line.casefold() if char.isalnum()]
+        if not letters:
             continue
-        marks_by_index.setdefault(index, _TYPE_TO_MARK.get(code.upper(), _DEFAULT_MARK))
+        copied.extend(letters)
+        closing = ""
+        for char in reversed(line):
+            if char.isalnum():
+                break
+            closing += char
+        mark = "."
+        if any(char in _QUESTION_MARKS for char in closing):
+            mark = "?"
+        elif any(char in _EXCLAMATION_MARKS for char in closing):
+            mark = "!"
+        line_ends.append((len(copied) - 1, mark))
+
+    matched: dict[int, int] = {}
+    for block in SequenceMatcher(None, source, copied, autojunk=False).get_matching_blocks():
+        for offset in range(block.size):
+            matched[block.b + offset] = block.a + offset
+    if not source or len(matched) < _MIN_COPIED * len(source):
+        return None
+
+    marks_by_index: dict[int, str] = {}
+    for position, mark in line_ends[:-1]:
+        following = matched.get(position + 1)
+        if following is not None and (following == 0 or owners[following - 1] != owners[following]):
+            # The next line starts a word: everything before it, words the
+            # model left out included, belongs to this line.
+            end = owners[following] - 1
+        elif position in matched:
+            end = owners[matched[position]]
+        else:
+            continue
+        if end >= 0:
+            marks_by_index.setdefault(end, mark)
+    marks_by_index[len(words) - 1] = line_ends[-1][1]
+    if len(marks_by_index) > 3 and len(marks_by_index) * _MIN_WORDS_PER_SENTENCE > len(words):
+        return None
     return sorted(marks_by_index.items())
 
 
-def _segment_run(run_words: list[dict[str, Any]], inference_pipeline: InferencePipeline) -> list[tuple[int, str]]:
-    """Classify sentence boundaries for one contiguous run of words.
+def _whisper_boundaries(words: list[dict[str, Any]], segment_ends: list[float]) -> list[tuple[int, str]]:
+    """Return the ends of Whisper's own segments, without a closing mark.
 
-    The run is windowed at :data:`_SEGMENT_WORD_BUDGET`; each window is sent to
-    the model as a numbered token list and the reply parsed into boundaries. A
-    boundary is forced at every window end (chunk edge / fail-soft), guaranteeing
-    the final word terminates a sentence. On any error or empty parse the window
-    degrades to a single sentence.
+    Args:
+        words (list[dict[str, Any]]): Words with ``start``/``end`` (non-empty).
+        segment_ends (list[float]): Ascending end times of Whisper's segments.
+
+    Returns:
+        list[tuple[int, str]]: Ascending ``(inclusive_end_index, "")`` pairs,
+            the last one at the last word.
+    """
+    owners = [bisect_left(segment_ends, (float(word["start"]) + float(word["end"])) / 2) for word in words]
+    ends = [index for index in range(len(words) - 1) if owners[index] != owners[index + 1]]
+    return [(index, "") for index in [*ends, len(words) - 1]]
+
+
+class _SentenceModel:
+    """``TEXT_MODEL`` as asked for sentences, until it proves unsuitable for one transcript."""
+
+    def __init__(self, inference_pipeline: InferencePipeline) -> None:
+        """Start with a model that has not failed yet.
+
+        Args:
+            inference_pipeline (InferencePipeline): Shared inference client.
+        """
+        self._pipeline = inference_pipeline
+        self._failures = 0
+
+    @property
+    def usable(self) -> bool:
+        """Whether the model is still worth asking.
+
+        Returns:
+            bool: ``False`` after :data:`_MAX_FAILURES_IN_A_ROW` unusable replies.
+        """
+        return self._failures < _MAX_FAILURES_IN_A_ROW
+
+    def boundaries(self, window: list[dict[str, Any]]) -> list[tuple[int, str]] | None:
+        """Ask for the sentences of one window.
+
+        Args:
+            window (list[dict[str, Any]]): Words with a ``word`` key (non-empty).
+
+        Returns:
+            list[tuple[int, str]] | None: Ascending ``(inclusive_end_index,
+                mark)`` pairs, or ``None`` when no usable reply came.
+        """
+        words = [str(word["word"]).strip() for word in window]
+        if not any(char.isalnum() for word in words for char in word):
+            return [(len(words) - 1, "")]
+        found: list[tuple[int, str]] | None = None
+        try:
+            reply = self._pipeline.call_model_reply(
+                prompt=self._pipeline.load_prompt("sentence_segment").format(text=" ".join(words)),
+                include_system_prompt=False,
+                temperature=0.0,
+                num_predict=_SEGMENT_MAX_TOKENS,
+            )
+            if reply.finish_reason == "length":
+                problem = "the reply was cut off"
+            else:
+                found = _parse_sentences(reply.content, words)
+                problem = "the reply does not split the text into sentences"
+        except Exception as exc:  # fail-soft: Whisper's segments stay
+            problem = error_label(exc)
+        if found is not None:
+            self._failures = 0
+            return found
+        self._failures += 1
+        logger.warning("Sentence restoration failed for {} words; keeping Whisper's segments: {}", len(words), problem)
+        if not self.usable:
+            logger.warning("Sentence restoration failed {} times in a row; no further requests.", self._failures)
+        return None
+
+
+def _segment_run(
+    run_words: list[dict[str, Any]],
+    segment_ends: list[float],
+    model: _SentenceModel,
+) -> list[tuple[int, str]]:
+    """Find the sentence boundaries of one contiguous run of words.
+
+    The run is sent in windows of :data:`_SEGMENT_WORD_BUDGET` words. A window's
+    last sentence may go on after it, so it is asked about again at the start of
+    the next one, unless it fills more than half the window.
 
     Args:
         run_words (list[dict[str, Any]]): Words with ``word``/``start``/``end``.
-        inference_pipeline (InferencePipeline): Shared inference client.
+        segment_ends (list[float]): Ascending end times of Whisper's segments.
+        model (_SentenceModel): The model asked for sentences.
 
     Returns:
         list[tuple[int, str]]: Ascending ``(inclusive_end_index, mark)`` pairs
             spanning the run; the last index is ``len(run_words) - 1``.
     """
-    marks_by_index: dict[int, str] = {}
+    boundaries: list[tuple[int, str]] = []
     total = len(run_words)
-    for start in range(0, total, _SEGMENT_WORD_BUDGET):
-        window = run_words[start : start + _SEGMENT_WORD_BUDGET]
-        window_len = len(window)
-        tokens = "\n".join(f"{i}\t{str(word['word']).strip()}" for i, word in enumerate(window))
-        try:
-            prompt = inference_pipeline.load_prompt("sentence_segment").format(tokens=tokens)
-            reply = inference_pipeline.call_model(
-                prompt=prompt,
-                include_system_prompt=False,
-                temperature=0.0,
-                num_predict=_SEGMENT_MAX_TOKENS,
-            )
-            local = _parse_boundaries(reply, window_len)
-        except Exception as exc:  # fail-soft: any provider/parse failure → one sentence
-            logger.warning(
-                "Sentence segmentation failed for a run window; treating it as one sentence: {}", error_label(exc)
-            )
-            local: list[tuple[int, str]] = []
-        for index, mark in local:
-            marks_by_index.setdefault(start + index, mark)
-        marks_by_index.setdefault(start + window_len - 1, _DEFAULT_MARK)
-    return sorted(marks_by_index.items())
+    start = 0
+    while start < total:
+        window = run_words[start : start + _SEGMENT_WORD_BUDGET] if model.usable else run_words[start:]
+        local = model.boundaries(window) if model.usable else None
+        if local is None:
+            local = _whisper_boundaries(window, segment_ends)
+        if start + len(window) < total and len(local) > 1:
+            unfinished = len(window) - 1 - local[-2][0]
+            if unfinished <= len(window) // 2:
+                local = local[:-1]
+        boundaries.extend((start + index, mark) for index, mark in local)
+        start += local[-1][0] + 1
+    return boundaries
 
 
 def _speaker_runs(
@@ -166,13 +284,16 @@ def _build_sentence(
         sentence_words (list[dict[str, Any]]): Consecutive words with
             ``word``/``start``/``end`` keys (non-empty).
         speaker (str | None): The sentence's speaker label, if any.
-        mark (str): Terminal mark to append when the text lacks one.
+        mark (str): Terminal mark to append when the text lacks one; ``""`` for
+            none. A question mark follows the script of the text.
 
     Returns:
         dict[str, Any]: A segment with ``start``/``end``/``text`` and an optional
             ``speaker`` key.
     """
     text = " ".join(str(word["word"]).strip() for word in sentence_words).strip()
+    if mark == "?" and any("\u0600" <= char <= "\u06ff" and char.isalpha() for char in text):
+        mark = "؟"
     if text and mark and not _ends_with_punctuation(text):
         text = f"{text}{mark}"
     segment: dict[str, Any] = {
@@ -188,6 +309,7 @@ def _build_sentence(
 def restore_sentence_segments(
     words: list[dict[str, Any]],
     turns: list[dict[str, Any]] | None,
+    segments: list[dict[str, Any]],
     inference_pipeline: InferencePipeline,
 ) -> list[dict[str, Any]]:
     """Re-segment a transcript into one segment per sentence.
@@ -197,12 +319,14 @@ def restore_sentence_segments(
     per sentence: ``start``/``end`` from the sentence's first/last word, text
     joined from the words with a restored terminal mark, and the run's speaker.
     Fail-soft: with no words it returns ``[]`` (the caller keeps its segments),
-    and any model failure degrades a run to a single segment.
+    and where the model gives no usable reply the rows follow Whisper's segments,
+    without a restored mark.
 
     Args:
         words (list[dict[str, Any]]): Whisper words with ``word``/``start``/``end``.
         turns (list[dict[str, Any]] | None): Canonicalized speaker turns, or None
             when undiarized.
+        segments (list[dict[str, Any]]): Whisper's segments with an ``end`` key.
         inference_pipeline (InferencePipeline): Shared inference client.
 
     Returns:
@@ -211,12 +335,14 @@ def restore_sentence_segments(
     """
     if not words:
         return []
+    model = _SentenceModel(inference_pipeline)
+    segment_ends = sorted(float(segment["end"]) for segment in segments)
     result: list[dict[str, Any]] = []
     for speaker, run_words in _speaker_runs(words, turns):
         if not run_words:
             continue
         previous = 0
-        for end_index, mark in _segment_run(run_words, inference_pipeline):
+        for end_index, mark in _segment_run(run_words, segment_ends, model):
             sentence_words = run_words[previous : end_index + 1]
             if sentence_words:
                 result.append(_build_sentence(sentence_words, speaker, mark))

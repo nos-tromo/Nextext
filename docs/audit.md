@@ -81,7 +81,7 @@ reported them, and `ai.model_id` when the endpoint named the model it served.
 | Speech guard | `ai.vad` | `inference:vad` | `vad` | — | the upload |
 | Transcription | `ai.transcribe` | `inference:asr` | `WHISPER_MODEL` (or the provider's default) | the finished transcript's `text` column, one row per line | the upload |
 | Diarization | `ai.diarize` | `inference:diarize` | `diarize` | — | the upload |
-| Sentence restoration | `ai.sentence_restore` | `inference:chat` | `TEXT_MODEL` | — (the model returns boundaries, not text) | transcription, diarization |
+| Sentence restoration | `ai.sentence_restore` | `inference:chat` | `TEXT_MODEL` | — (only sentence ends are taken from the reply, never text) | transcription, diarization |
 | Keyframe captions | `ai.caption_frames` | `inference:chat` | `TEXT_MODEL` | the `visual_context.txt` block | the upload |
 | Translation | `ai.translate` | `inference:translate` | `TEXT_MODEL` | the `translation` column, one row per line | transcription, restoration |
 | Named entities | `ai.ner` | `inference:ner` | `gliner` | — | transcription, restoration, translation |
