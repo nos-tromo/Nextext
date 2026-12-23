@@ -64,7 +64,7 @@ describe('HateSpeechTab', () => {
     render(<HateSpeechTab result={result} />)
     expect(screen.getByText('Speaker 2')).toBeInTheDocument()
     expect(screen.getByText('Genau, raus mit denen.')).toBeInTheDocument()
-    expect(screen.getByText('Translation: Exactly, get them out.')).toBeInTheDocument()
+    expect(screen.getByText('Exactly, get them out.').closest('p')).toHaveTextContent('Translation: Exactly, get them out.')
   })
 
   it('renders no speaker or translation line for an undiarized, untranslated job', () => {
@@ -100,5 +100,13 @@ describe('HateSpeechTab', () => {
   it('keeps the empty state when nothing was flagged', () => {
     render(<HateSpeechTab result={makeResult({ hate_speech_findings: [] })} />)
     expect(screen.getByText('No hate-speech findings for this job.')).toBeInTheDocument()
+  })
+
+  it('lets the finding, its translation and the reason follow their own script', () => {
+    const texts = { text: 'ليخرجوا جميعا!', translation: 'Alle sollen gehen!', reason: 'دعوة إلى طرد مجموعة.' }
+    render(<HateSpeechTab result={makeResult({ hate_speech_findings: [finding(texts)] })} />)
+    for (const text of [texts.text, texts.reason]) expect(screen.getByText(text)).toHaveAttribute('dir', 'auto')
+    // Behind its label: isolated, so its script cannot move the label.
+    expect(screen.getByText(texts.translation).tagName).toBe('BDI')
   })
 })

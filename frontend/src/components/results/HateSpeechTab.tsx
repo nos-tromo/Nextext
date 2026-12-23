@@ -92,14 +92,14 @@ export function HateSpeechTab({ result }: HateSpeechTabProps) {
                 {finding.speaker && <span>{finding.speaker}</span>}
               </p>
             )}
-            <p className="mt-2 text-sm text-foreground">{finding.text}</p>
+            <p dir="auto" className="mt-2 text-sm text-foreground">{finding.text}</p>
             {finding.translation && (
               <p className="mt-1 text-sm text-muted-foreground">
-                {t('results.col_translation')}: {finding.translation}
+                {t('results.col_translation')}: <bdi>{finding.translation}</bdi>
               </p>
             )}
             {finding.hate_speech && finding.reason && (
-              <p className="mt-1 text-sm text-muted-foreground italic">{finding.reason}</p>
+              <p dir="auto" className="mt-1 text-sm text-muted-foreground italic">{finding.reason}</p>
             )}
           </li>
         ))}
