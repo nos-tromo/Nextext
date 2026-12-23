@@ -1,5 +1,6 @@
 """Word-level analysis: counts and word clouds via spaCy."""
 
+import re
 import unicodedata
 from collections import Counter
 
@@ -12,6 +13,7 @@ from camel_tools.tokenizers.word import simple_word_tokenize
 from dotenv import load_dotenv
 from loguru import logger
 from matplotlib.figure import Figure
+from PIL import features
 from spacy.language import Language
 from spacy.tokens import Doc
 from wordcloud import WordCloud
@@ -25,6 +27,7 @@ from nextext.utils.model_loader import (
 
 load_dotenv()
 
+_ARABIC_LETTER = re.compile(r"[\u0620-\u064a\u066e-\u06d3\u06fa-\u06ff\u0750-\u077f]")
 _JOINERS: str = "\u200c\u200d"
 
 
@@ -42,6 +45,19 @@ def _is_word(text: str) -> bool:
     """
     letters = "".join(char for char in text if char not in _JOINERS and not unicodedata.category(char).startswith("M"))
     return letters.isalpha()
+
+
+def _mostly_arabic_script(word_counts: Counter[str]) -> bool:
+    """Tell whether most of the counted words are written in Arabic script.
+
+    Args:
+        word_counts (Counter[str]): The words and how often each occurs.
+
+    Returns:
+        bool: Whether words in Arabic script make up more than half.
+    """
+    arabic = sum(count for word, count in word_counts.items() if _ARABIC_LETTER.search(word))
+    return 2 * arabic > word_counts.total()
 
 
 class WordCounter:
@@ -209,10 +225,15 @@ class WordCounter:
     def create_wordcloud(self) -> Figure | None:
         """Create a wordcloud of the most frequent words.
 
+        The font follows the script of the words, not the language. Pillow joins
+        and orders Arabic letters itself where ``libfribidi`` is installed; only
+        without it does the text have to come joined and in display order.
+
         Returns:
             Figure | None: A matplotlib figure containing a wordcloud of the
             most frequent words, or ``None`` when there are no word counts to
-            plot (e.g. very short transcripts that consist only of stopwords).
+            plot (e.g. very short transcripts that consist only of stopwords or
+            single letters).
 
         Raises:
             ValueError: If ``count_words()`` has not been run yet.
@@ -225,18 +246,25 @@ class WordCounter:
             logger.info("Word counts are empty; skipping word cloud generation.")
             return None
         text = " ".join([str(word) for word, count in self.word_counts.items() for _ in range(count)])
-        if self.language == "ar":
+        arabic_script = _mostly_arabic_script(self.word_counts)
+        if arabic_script and not features.check("fribidi"):
             text = arabic_reshaper.reshape(text)
             text = get_display(text)
 
         # Generate the word cloud
         wc = WordCloud(
-            font_path=self.font_path if self.language == "ar" else None,
+            font_path=self.font_path if arabic_script else None,
             background_color="black",
             width=2000,
             height=1000,
             collocations=False,
-        ).generate(text)
+            regexp=r"\S\S+",
+        )
+        frequencies = wc.process_text(text)
+        if not frequencies:
+            logger.info("No word is long enough to plot; skipping word cloud generation.")
+            return None
+        wc.generate_from_frequencies(frequencies)
 
         fig = plt.figure(figsize=(20, 10), facecolor="k")
         plt.imshow(wc, interpolation="bilinear")
