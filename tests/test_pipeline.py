@@ -12,6 +12,7 @@ import pytest
 
 from nextext import pipeline
 from nextext.core.openai_cfg import ChatReply, InferencePipeline
+from nextext.core.transcription import ExternalWhisperTranscriber
 from nextext.core.visual_context import FrameCaption
 from nextext.pipeline import transcript_txt_exports
 from nextext.utils.env_cfg import SentenceRestoreConfig, WhisperClientConfig
@@ -341,12 +342,15 @@ def test_transcription_pipeline_restores_when_low_punctuation(monkeypatch: pytes
     )
     recorded: dict[str, Any] = {}
 
-    def fake_restore(words: list[dict[str, Any]], turns: Any, inference_pipeline: Any) -> list[dict[str, Any]]:
+    def fake_restore(
+        words: list[dict[str, Any]], turns: Any, segments: list[dict[str, Any]], inference_pipeline: Any
+    ) -> list[dict[str, Any]]:
         """Record the call and return one canned sentence segment.
 
         Args:
             words (list[dict[str, Any]]): Words forwarded by the pipeline.
             turns (Any): Speaker turns (or None) forwarded by the pipeline.
+            segments (list[dict[str, Any]]): Whisper's segments forwarded by the pipeline.
             inference_pipeline (Any): Inference client forwarded by the pipeline.
 
         Returns:
@@ -354,6 +358,7 @@ def test_transcription_pipeline_restores_when_low_punctuation(monkeypatch: pytes
         """
         recorded["called"] = True
         recorded["turns"] = turns
+        recorded["segments"] = segments
         return [{"start": 0.0, "end": 6.0, "text": "a b c d e f."}]
 
     monkeypatch.setattr(pipeline, "restore_sentence_segments", fake_restore)
@@ -362,6 +367,41 @@ def test_transcription_pipeline_restores_when_low_punctuation(monkeypatch: pytes
 
     assert recorded["called"] is True
     assert recorded["turns"] is None
+    assert recorded["segments"] == [{"start": 0.0, "end": 6.0, "text": "a b c d e f"}]
+
+
+def test_transcription_pipeline_keeps_restored_rows_apart(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rows without a closing mark reach the transcript one by one, not as one block.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): The monkeypatch fixture.
+    """
+    _install_restorable(monkeypatch)
+    monkeypatch.setattr(
+        pipeline, "load_sentence_restore_env", lambda: SentenceRestoreConfig(enabled=True, min_punct_ratio=0.01)
+    )
+
+    class _RealOutput(_RestorableTranscriber):
+        """Restorable transcriber that assembles its transcript with the shipped code."""
+
+        start_column, end_column, speaker_column, text_column = "start", "end", "speaker", "text"
+
+        @override
+        def transcript_output(self) -> pd.DataFrame:
+            """Return the frame the shipped transcriber builds.
+
+            Returns:
+                pd.DataFrame: The assembled transcript.
+            """
+            return ExternalWhisperTranscriber.transcript_output(cast(Any, self))
+
+    monkeypatch.setattr(pipeline, "ExternalWhisperTranscriber", _RealOutput)
+    rows = [{"start": 0.0, "end": 3.0, "text": "a b c"}, {"start": 3.0, "end": 6.0, "text": "d e f"}]
+    monkeypatch.setattr(pipeline, "restore_sentence_segments", lambda *args: rows)
+
+    outcome = pipeline.transcription_pipeline(file_path=Path("/tmp/a.wav"), src_lang="ar", diarize=False)
+
+    assert outcome.transcript["text"].tolist() == ["a b c", "d e f"]
 
 
 def test_transcription_pipeline_skips_restore_when_well_punctuated(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -426,12 +466,15 @@ def test_transcription_pipeline_restore_supersedes_build_when_diarized(monkeypat
     monkeypatch.setattr(pipeline, "build_speaker_segments", no_build)
     recorded: dict[str, Any] = {}
 
-    def fake_restore(words: list[dict[str, Any]], turns: Any, inference_pipeline: Any) -> list[dict[str, Any]]:
+    def fake_restore(
+        words: list[dict[str, Any]], turns: Any, segments: list[dict[str, Any]], inference_pipeline: Any
+    ) -> list[dict[str, Any]]:
         """Record the turns passed to restoration and return a canned segment.
 
         Args:
             words (list[dict[str, Any]]): Words forwarded by the pipeline.
             turns (Any): Canonicalized speaker turns forwarded by the pipeline.
+            segments (list[dict[str, Any]]): Whisper's segments forwarded by the pipeline.
             inference_pipeline (Any): Inference client forwarded by the pipeline.
 
         Returns:

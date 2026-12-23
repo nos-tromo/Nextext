@@ -158,12 +158,13 @@ def transcription_pipeline(
         restored: list[dict[str, Any]] = []
         if restore_cfg.enabled and words and low_punctuation:
             try:
-                restored = restore_sentence_segments(words, turns or None, InferencePipeline())
+                restored = restore_sentence_segments(words, turns or None, segments, InferencePipeline())
             except Exception as exc:  # fail-soft: any restore failure keeps today's behavior
                 logger.warning("Sentence restoration failed; falling back to unrestored segments: {}", error_label(exc))
                 restored = []
         if restored:
             transcriber.transcription_result["segments"] = restored
+            transcriber.transcription_result["sentences_restored"] = True
         elif diarize and turns:
             transcriber.transcription_result["segments"] = build_speaker_segments(segments, words, turns)
 

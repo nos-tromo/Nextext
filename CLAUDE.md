@@ -194,8 +194,12 @@ Identity is resolved per request by `resolve_principal`, in order: a service tok
 - `nextext/core/sentence_segmentation.py` — sentence-restoration agent: for
   low-punctuation transcripts (e.g. Arabic), re-segments the word stream into
   one segment per sentence via `TEXT_MODEL` (`restore_sentence_segments`), which
-  returns `index:code` boundaries (never text) and appends the classified
-  terminal mark (`.`/`؟`/`!`). Gated on `terminal_punctuation_ratio`; fail-soft.
+  copies the text with one sentence per line; `_parse_sentences` aligns the copy
+  letter by letter and takes only the line ends and marks. Windows of 150 words,
+  a window's last sentence is asked about again in the next one. An unusable
+  reply leaves Whisper's segments. The rows are final: `transcript_output` does
+  not merge them again (`sentences_restored`). Gated on
+  `terminal_punctuation_ratio`; fail-soft.
 - `nextext/core/ner.py` — named-entity-recognition agent: HTTP client for the out-of-process `/gliner` service (`extract_entities`).
 - `nextext/core/translation.py` — LLM translation with prompt templates.
 - `nextext/core/words.py` — NLP word-level analysis (spaCy word counts + word clouds).
@@ -229,10 +233,13 @@ Key env vars (see `.env.example`):
   `SENTENCE_RESTORE_MIN_PUNCT_RATIO` (default `0.01`), each contiguous speaker
   run is re-segmented into whole sentences by `TEXT_MODEL`, so rows are one
   sentence each (granular and a coherent translation unit) instead of a
-  whole-speaker-turn blob. The model returns `index:code` boundaries — never
-  text — so words/timestamps stay untouched; questions get `؟`, exclamations
-  `!`, else `.`. Fail-soft: a model outage degrades to today's behavior. Resolved
-  by `load_sentence_restore_env`. Set `NEXTEXT_SENTENCE_RESTORE=off` to disable.
+  whole-speaker-turn blob. The model writes one sentence per line; only the line
+  ends and their marks are used, so words/timestamps stay Whisper's. Questions
+  get `؟` in Arabic script and `?` elsewhere. Fail-soft: where the model is
+  unreachable or its reply unusable (cut off, not a copy of the words, or nearly
+  every word a sentence), rows follow Whisper's own segments without added marks;
+  after three such replies in a row the rest of the transcript is not sent.
+  Resolved by `load_sentence_restore_env`. Set `NEXTEXT_SENTENCE_RESTORE=off` to disable.
 - `NEXTEXT_FACES` (backend only) — operator switch for the face stage: `off` (default; a job asking for faces gets `422`), `detect` (find and cut out faces; no biometric processing) or `group` (also grouped per person — biometric processing: the controller extends the DPIA first, § 67 BDSG; the software enforces nothing). Read once at startup by `load_faces_mode`, recorded in `config.audit`, reported by `GET /config`; on with no resolvable endpoint → one startup warning. `FACES_API_BASE` (service root; unset → central `OPENAI_API_BASE` with one `/v1` stripped; an off token → no endpoint), `FACES_TIMEOUT` (`300` s, read once per video), `FACES_INTERVAL_S` (`1.0`), `FACES_MAX_FRAMES` (`600`, ceiling `3600`) — resolved by `load_faces_env` / `load_faces_sampling_env`. `tests/conftest.py` clears all five before every test.
 - `NEXTEXT_VISUAL_SUMMARY` / `VISUAL_SUMMARY_MAX_FRAMES` / `VISUAL_SUMMARY_IMAGE_MAX_SIDE` (backend + CLI) —
   The captioning half of the keyframe step, which the job itself opts into

@@ -213,6 +213,26 @@ def test_external_transcriber_transcript_output(
     assert df.iloc[1]["text"] == "How are you?"
 
 
+def test_external_transcriber_transcript_output_leaves_restored_rows_alone() -> None:
+    """Restored rows are not merged again, and a row without text is dropped."""
+    transcriber = _make_external_transcriber()
+    transcriber.transcription_result = {
+        "segments": [
+            {"start": 0.0, "end": 1.0, "text": "first row", "speaker": "Speaker 1"},
+            {"start": 1.0, "end": 2.0, "text": " ", "speaker": "Speaker 1"},
+            {"start": 2.0, "end": 3.0, "text": "second row", "speaker": "Speaker 1"},
+            {"start": 3.0, "end": 4.0, "text": "third row?", "speaker": "Speaker 2"},
+        ],
+        "sentences_restored": True,
+    }
+
+    df = transcriber.transcript_output()
+
+    assert df["text"].tolist() == ["first row", "second row", "third row?"]
+    assert df["speaker"].tolist() == ["Speaker 1", "Speaker 1", "Speaker 2"]
+    assert df["start"].tolist() == ["0:00:00", "0:00:02", "0:00:03"]
+
+
 def test_external_transcriber_transcript_output_includes_speakers() -> None:
     """Diarized segments surface a speaker column in the output DataFrame."""
     transcriber = _make_external_transcriber()
