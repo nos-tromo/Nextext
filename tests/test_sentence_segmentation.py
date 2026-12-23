@@ -5,8 +5,8 @@ from typing import Any, override
 import pytest
 
 from nextext.core import sentence_segmentation
-from nextext.core.openai_cfg import InferencePipeline
-from nextext.core.sentence_segmentation import _segment_run, restore_sentence_segments, terminal_punctuation_ratio
+from nextext.core.openai_cfg import ChatReply, InferencePipeline
+from nextext.core.sentence_segmentation import restore_sentence_segments, terminal_punctuation_ratio
 
 
 def test_terminal_punctuation_ratio_high_for_punctuated_english() -> None:
@@ -26,33 +26,33 @@ def test_terminal_punctuation_ratio_empty_is_zero() -> None:
 
 
 class _FakePipeline(InferencePipeline):
-    """InferencePipeline double returning queued ``index:code`` replies per call."""
+    """InferencePipeline double returning queued replies, one per request."""
 
-    def __init__(self, replies: list[str]) -> None:
+    def __init__(self, replies: list[str | ChatReply | Exception]) -> None:
         """Store the queued replies.
 
         Args:
-            replies (list[str]): One reply per ``call_model`` invocation; an
-                empty queue returns ``""``.
+            replies (list[str | ChatReply | Exception]): One entry per request;
+                an exception is raised, an empty queue returns ``""``.
         """
         self.replies = list(replies)
         self.prompts: list[str] = []
 
     @override
     def load_prompt(self, keyword: str = "system") -> str:
-        """Return a passthrough ``{tokens}`` template.
+        """Return a passthrough ``{text}`` template.
 
         Args:
             keyword (str): Prompt keyword; expected to be ``"sentence_segment"``.
 
         Returns:
-            str: A template whose only placeholder is ``{tokens}``.
+            str: A template whose only placeholder is ``{text}``.
         """
         assert keyword == "sentence_segment"
-        return "{tokens}"
+        return "{text}"
 
     @override
-    def call_model(
+    def call_model_reply(
         self,
         prompt: str,
         model: str | None = None,
@@ -65,8 +65,8 @@ class _FakePipeline(InferencePipeline):
         include_system_prompt: bool = True,
         think: bool | None = None,
         response_format: dict[str, Any] | None = None,
-    ) -> str:
-        """Record the prompt and pop the next canned reply.
+    ) -> ChatReply:
+        """Record the prompt and answer with the next queued reply.
 
         Args:
             prompt (str): The rendered prompt.
@@ -82,168 +82,247 @@ class _FakePipeline(InferencePipeline):
             response_format (dict[str, Any] | None): Unused test-double argument.
 
         Returns:
-            str: The next queued reply, or ``""`` when exhausted.
+            ChatReply: The next queued reply, or an empty one when exhausted.
+
+        Raises:
+            Exception: The queued exception, when the next entry is one.
         """
         del model, temperature, seed, stop, num_predict
         del top_p, system_prompt, include_system_prompt, think, response_format
         self.prompts.append(prompt)
-        return self.replies.pop(0) if self.replies else ""
+        reply = self.replies.pop(0) if self.replies else ""
+        if isinstance(reply, Exception):
+            raise reply
+        return reply if isinstance(reply, ChatReply) else ChatReply(reply, "stop")
 
 
-def _words(labels: str) -> list[dict[str, Any]]:
-    """Build word dicts from single-char labels, one second apart.
+def _words(text: str) -> list[dict[str, Any]]:
+    """Build word dicts from a text, one word per second.
 
     Args:
-        labels (str): Characters, one per word.
+        text (str): Whitespace-separated words.
 
     Returns:
         list[dict[str, Any]]: Word dicts with ``word``/``start``/``end``.
     """
-    return [{"word": ch, "start": float(i), "end": float(i) + 0.5} for i, ch in enumerate(labels)]
+    return [{"word": word, "start": float(i), "end": float(i) + 0.5} for i, word in enumerate(text.split())]
 
 
-def test_segment_run_parses_index_code_and_forces_final_boundary() -> None:
-    """Model boundaries are parsed with marks; a final boundary is guaranteed."""
-    run = _words("abcdef")  # indices 0..5
-    result = _segment_run(run, _FakePipeline(["2:S, 5:Q"]))
-    assert result == [(2, "."), (5, "؟")]
+def _texts(segments: list[dict[str, Any]]) -> list[str]:
+    """Return the segments' texts.
+
+    Args:
+        segments (list[dict[str, Any]]): Restored segments.
+
+    Returns:
+        list[str]: One text per segment.
+    """
+    return [segment["text"] for segment in segments]
 
 
-def test_segment_run_parses_newline_separated_reply() -> None:
-    """A newline-separated reply parses identically to a comma-separated one."""
-    run = _words("abcdef")  # indices 0..5
-    result = _segment_run(run, _FakePipeline(["2:S\n5:Q"]))
-    assert result == [(2, "."), (5, "؟")]
+_TALK = "the library opened today is it open on saturday what a lovely place"
+_TALK_SEGMENTS = [{"start": 0.0, "end": 4.9, "text": "x"}, {"start": 4.9, "end": 13.0, "text": "y"}]
+_TALK_BY_WHISPER = ["the library opened today is", "it open on saturday what a lovely place"]
 
 
-def test_segment_run_defaults_unknown_code_to_period() -> None:
-    """Unknown / malformed codes fall back to a period."""
-    run = _words("abcd")
-    result = _segment_run(run, _FakePipeline(["1:Z, 3:X"]))
-    assert result == [(1, "."), (3, ".")]
+def test_restore_takes_one_sentence_per_line() -> None:
+    """Each reply line is a sentence, timed by Whisper's words and closed by the line's mark."""
+    fake = _FakePipeline(["the library opened today.\nis it open on saturday?\nwhat a lovely place!"])
 
+    segments = restore_sentence_segments(_words(_TALK), None, _TALK_SEGMENTS, fake)
 
-def test_segment_run_failsoft_on_error_is_single_sentence() -> None:
-    """A raising call degrades to one boundary at the run end (period)."""
-
-    class _Boom(_FakePipeline):
-        """Fake whose ``call_model`` always raises."""
-
-        @override
-        def call_model(
-            self,
-            prompt: str,
-            model: str | None = None,
-            temperature: float = 0.1,
-            seed: int = 42,
-            stop: list[str] | None = None,
-            num_predict: int | None = None,
-            top_p: float | None = None,
-            system_prompt: str | None = None,
-            include_system_prompt: bool = True,
-            think: bool | None = None,
-            response_format: dict[str, Any] | None = None,
-        ) -> str:
-            """Raise to simulate a provider outage.
-
-            Args:
-                prompt (str): Ignored.
-                model (str | None): Ignored.
-                temperature (float): Ignored.
-                seed (int): Ignored.
-                stop (list[str] | None): Ignored.
-                num_predict (int | None): Ignored.
-                top_p (float | None): Ignored.
-                system_prompt (str | None): Ignored.
-                include_system_prompt (bool): Ignored.
-                think (bool | None): Ignored.
-                response_format (dict[str, Any] | None): Ignored.
-
-            Raises:
-                RuntimeError: Always.
-            """
-            raise RuntimeError("provider down")
-
-    run = _words("abc")
-    assert _segment_run(run, _Boom([])) == [(2, ".")]
-
-
-def test_segment_run_chunks_and_offsets_indices(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A run longer than the budget is windowed; indices are offset per window."""
-    monkeypatch.setattr(sentence_segmentation, "_SEGMENT_WORD_BUDGET", 3)
-    run = _words("abcdef")  # window0=0..2, window1=3..5
-    # window0 reply "1:S" -> (1,'.') + forced end (2,'.'); window1 "1:Q" -> (4,'؟') + forced (5,'.')
-    result = _segment_run(run, _FakePipeline(["1:S", "1:Q"]))
-    assert result == [(1, "."), (2, "."), (4, "؟"), (5, ".")]
-
-
-def test_restore_splits_run_into_sentences_with_marks() -> None:
-    """Undiarized run → sentences with word-derived times and restored marks."""
-    words = _words("abcdef")
-    segments = restore_sentence_segments(words, None, _FakePipeline(["2:S, 5:Q"]))
-    assert len(segments) == 2
-    assert segments[0]["text"] == "a b c."
-    assert segments[0]["start"] == 0.0 and segments[0]["end"] == 2.5
-    assert segments[1]["text"] == "d e f؟"
+    assert _texts(segments) == ["the library opened today.", "is it open on saturday?", "what a lovely place!"]
+    assert [(seg["start"], seg["end"]) for seg in segments] == [(0.0, 3.5), (4.0, 8.5), (9.0, 12.5)]
     assert "speaker" not in segments[0]
+    assert fake.prompts == [_TALK]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "the library opened now.\nis it open on saturday?\nwhat a lovely place!",
+        "the library opened.\nis it open on saturday?\nwhat a lovely place!",
+        "the library opened today again.\nis it open on saturday?\nwhat a lovely place!",
+        "Sentences:\n\nThe library opened today.\nIs it open on Saturday?\nWhat a lovely place!",
+    ],
+    ids=["changed word", "missing word", "added word", "preamble and capitals"],
+)
+def test_restore_keeps_whispers_words(reply: str) -> None:
+    """A model that alters words moves neither the text nor the sentence ends.
+
+    Args:
+        reply (str): The model's reply.
+    """
+    segments = restore_sentence_segments(_words(_TALK), None, _TALK_SEGMENTS, _FakePipeline([reply]))
+
+    assert _texts(segments) == ["the library opened today.", "is it open on saturday?", "what a lovely place!"]
+
+
+def test_restore_aligns_a_script_written_without_spaces() -> None:
+    """Chinese comes back without the spaces between Whisper's words."""
+    words = _words("图书馆 今天 开门 了 周六 也 开门 吗")
+    reply = "图书馆今天开门了。\n周六也开门吗？"  # noqa: RUF001 - Chinese question mark
+
+    segments = restore_sentence_segments(words, None, [], _FakePipeline([reply]))
+
+    assert _texts(segments) == ["图书馆 今天 开门 了.", "周六 也 开门 吗?"]
+
+
+def test_restore_marks_a_question_in_its_own_script() -> None:
+    """The Arabic question mark closes Arabic text only."""
+    arabic = "هل المكتبة مفتوحة اليوم"
+    for text, expected in ((arabic, f"{arabic}؟"), ("ist die bibliothek offen", "ist die bibliothek offen?")):
+        for mark in "?؟":
+            assert _texts(restore_sentence_segments(_words(text), None, [], _FakePipeline([text + mark]))) == [expected]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        _TALK.replace(" ", ".\n"),
+        ChatReply("the library opened today.\nis it open on saturday?\nwhat a lovely place!", "length"),
+        "0:S, 3:Q, 12:E",
+        "Die Bibliothek wurde heute geöffnet.",
+        "",
+        RuntimeError("provider down"),
+    ],
+    ids=["every word a sentence", "cut off", "numbers", "translated", "empty", "unreachable"],
+)
+def test_restore_falls_back_to_whispers_segments(reply: str | ChatReply | Exception, log_lines: list[str]) -> None:
+    """An unusable reply leaves Whisper's own segments, without invented marks.
+
+    Args:
+        reply (str | ChatReply | Exception): The model's reply or failure.
+        log_lines (list[str]): Captured loguru messages.
+    """
+    segments = restore_sentence_segments(_words(_TALK), None, _TALK_SEGMENTS, _FakePipeline([reply]))
+
+    assert _texts(segments) == _TALK_BY_WHISPER
+    logged = "\n".join(log_lines)
+    assert "keeping Whisper's segments" in logged
+    assert "library" not in logged and "provider down" not in logged
+
+
+def test_restore_fallback_still_splits_on_a_speaker_change() -> None:
+    """Whisper's segments are cut where the speaker changes."""
+    turns = [
+        {"start": 0.0, "end": 2.0, "speaker": "Speaker 1"},
+        {"start": 2.0, "end": 13.0, "speaker": "Speaker 2"},
+    ]
+
+    segments = restore_sentence_segments(_words(_TALK), turns, _TALK_SEGMENTS, _FakePipeline([]))
+
+    assert [(seg["speaker"], seg["text"]) for seg in segments] == [
+        ("Speaker 1", "the library"),
+        ("Speaker 2", "opened today is"),
+        ("Speaker 2", "it open on saturday what a lovely place"),
+    ]
+
+
+def test_restore_carries_an_unfinished_sentence_into_the_next_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The last sentence of a window is asked about again, together with what follows.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Fixture for shrinking the window.
+    """
+    monkeypatch.setattr(sentence_segmentation, "_SEGMENT_WORD_BUDGET", 7)
+    fake = _FakePipeline(
+        ["the library opened today.\nis it open.", "is it open on saturday?\nwhat a.", "what a lovely place!"]
+    )
+
+    segments = restore_sentence_segments(_words(_TALK), None, _TALK_SEGMENTS, fake)
+
+    assert fake.prompts == [
+        "the library opened today is it open",
+        "is it open on saturday what a",
+        "what a lovely place",
+    ]
+    assert _texts(segments) == ["the library opened today.", "is it open on saturday?", "what a lovely place!"]
+
+
+def test_restore_cuts_a_sentence_that_would_be_carried_for_too_long(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A tail longer than half a window is not sent again, so the requests stay bounded.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Fixture for shrinking the window.
+    """
+    monkeypatch.setattr(sentence_segmentation, "_SEGMENT_WORD_BUDGET", 7)
+    fake = _FakePipeline(["the library.\nopened today is it open.", "on saturday what a lovely place."])
+
+    segments = restore_sentence_segments(_words(_TALK), None, _TALK_SEGMENTS, fake)
+
+    assert len(fake.prompts) == 2
+    assert _texts(segments) == ["the library.", "opened today is it open.", "on saturday what a lovely place."]
+
+
+def test_restore_stops_asking_an_unsuitable_model(monkeypatch: pytest.MonkeyPatch, log_lines: list[str]) -> None:
+    """After three unusable replies in a row the rest keeps Whisper's segments.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Fixture for shrinking the window.
+        log_lines (list[str]): Captured loguru messages.
+    """
+    monkeypatch.setattr(sentence_segmentation, "_SEGMENT_WORD_BUDGET", 4)
+    words = _words(" ".join(["word"] * 40))
+    fake = _FakePipeline([])
+
+    segments = restore_sentence_segments(words, None, [], fake)
+
+    assert len(fake.prompts) == 3
+    assert " ".join(_texts(segments)).split() == ["word"] * 40
+    assert sum("no further requests" in line for line in log_lines) == 1
+
+
+def test_restore_counts_only_failures_in_a_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A usable reply starts the count again.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Fixture for shrinking the window.
+    """
+    monkeypatch.setattr(sentence_segmentation, "_SEGMENT_WORD_BUDGET", 4)
+    fake = _FakePipeline(["", "", "a b c d.", "", "", "a b c d."])
+
+    restore_sentence_segments(_words("a b c d " * 6), None, [], fake)
+
+    assert len(fake.prompts) == 6
+
+
+def test_restore_does_not_ask_about_text_without_letters() -> None:
+    """A run of music notes is neither sent nor held against the model."""
+    fake = _FakePipeline([])
+
+    assert _texts(restore_sentence_segments(_words("♪ ♪"), None, [], fake)) == ["♪ ♪"]
+    assert fake.prompts == []
 
 
 def test_restore_returns_empty_without_words() -> None:
     """No word timestamps → empty result (caller keeps existing segments)."""
-    assert restore_sentence_segments([], None, _FakePipeline([])) == []
+    assert restore_sentence_segments([], None, [], _FakePipeline([])) == []
 
 
 def test_restore_does_not_double_punctuate() -> None:
     """A sentence already ending in punctuation gets no extra mark."""
-    words = [{"word": "hi.", "start": 0.0, "end": 0.5}]
-    segments = restore_sentence_segments(words, None, _FakePipeline(["0:S"]))
-    assert segments[0]["text"] == "hi."
+    assert _texts(restore_sentence_segments(_words("hi."), None, [], _FakePipeline(["hi."]))) == ["hi."]
 
 
 def test_restore_inherits_speaker_and_splits_on_change() -> None:
     """Words are partitioned into contiguous speaker runs before segmenting."""
-    words = [
-        {"word": "a", "start": 0.0, "end": 1.0},
-        {"word": "b", "start": 1.0, "end": 2.0},
-        {"word": "c", "start": 6.0, "end": 7.0},
-        {"word": "d", "start": 7.0, "end": 8.0},
-    ]
     turns = [
-        {"start": 0.0, "end": 5.0, "speaker": "Speaker 1"},
-        {"start": 5.0, "end": 10.0, "speaker": "Speaker 2"},
+        {"start": 0.0, "end": 4.0, "speaker": "Speaker 1"},
+        {"start": 4.0, "end": 13.0, "speaker": "Speaker 2"},
     ]
-    # Two runs, each segmented with one canned reply ("1:S" → local end index 1).
-    segments = restore_sentence_segments(words, turns, _FakePipeline(["1:S", "1:S"]))
-    assert [seg["speaker"] for seg in segments] == ["Speaker 1", "Speaker 2"]
-    assert segments[0]["text"] == "a b."
-    assert segments[1]["text"] == "c d."
+    fake = _FakePipeline(["the library opened today.", "is it open on saturday?\nwhat a lovely place!"])
+
+    segments = restore_sentence_segments(_words(_TALK), turns, _TALK_SEGMENTS, fake)
+
+    assert [(seg["speaker"], seg["text"]) for seg in segments] == [
+        ("Speaker 1", "the library opened today."),
+        ("Speaker 2", "is it open on saturday?"),
+        ("Speaker 2", "what a lovely place!"),
+    ]
 
 
-def test_segment_run_logs_a_failure_by_class_only(monkeypatch: pytest.MonkeyPatch, log_lines: list[str]) -> None:
-    """A failure whose message quotes the model's reply is logged by class only.
-
-    Args:
-        monkeypatch (pytest.MonkeyPatch): Fixture for patching the reply parser.
-        log_lines (list[str]): Captured loguru messages.
-    """
-    reply = "invented model output 0427"
-
-    def _unparseable(text: str, window_len: int) -> list[tuple[int, str]]:
-        """Fail the way a parser quoting its input would.
-
-        Args:
-            text (str): The model reply.
-            window_len (int): Unused.
-
-        Raises:
-            ValueError: Always, quoting ``text``.
-        """
-        raise ValueError(f"cannot parse boundaries from: {text}")
-
-    monkeypatch.setattr(sentence_segmentation, "_parse_boundaries", _unparseable)
-
-    assert _segment_run(_words("abc"), _FakePipeline([reply])) == [(2, ".")]
-
-    logged = "\n".join(log_lines)
-    assert "treating it as one sentence: ValueError" in logged
-    assert reply not in logged
+def test_sentence_segment_prompt_takes_the_text() -> None:
+    """The shipped prompt has the placeholder the agent fills."""
+    prompt = InferencePipeline.load_prompt(InferencePipeline.__new__(InferencePipeline), "sentence_segment")
+    assert "some words" in prompt.format(text="some words")

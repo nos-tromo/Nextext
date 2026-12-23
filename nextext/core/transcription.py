@@ -523,6 +523,10 @@ class ExternalWhisperTranscriber:
         columns.append(self.text_column)
 
         df = pd.DataFrame(rows, columns=pd.Index(columns))
+        if self.transcription_result.get("sentences_restored"):
+            # One row per sentence already; a row without a closing mark would
+            # be merged with everything up to the next one.
+            return df[df[self.text_column].str.strip() != ""].reset_index(drop=True)
         return _merge_transcriptions_by_sentence(
             df,
             self.start_column,
