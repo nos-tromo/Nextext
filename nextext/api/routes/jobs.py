@@ -43,12 +43,27 @@ from nextext.api.artifacts import (
     BATCH_ARTIFACTS,
     FACE_IMAGE_ARTIFACT,
     SUPPORTED_ARTIFACTS,
+    build_batch_reports,
     render_artifact,
     render_batch_artifact,
 )
 from nextext.api.audit import RequestAudit, audited, media_audit
-from nextext.api.identity import edge_secret_enforced, resolve_principal
+from nextext.api.identity import (
+    Caller,
+    edge_secret_enforced,
+    resolve_caller,
+    resolve_principal,
+    trusted_display_name,
+)
 from nextext.api.jobs import JobManager, JobState
+from nextext.api.report import (
+    REPORT_ARTIFACT,
+    ReportContext,
+    ReportRequest,
+    ReportSection,
+    printed_sections,
+    render_report_pdf,
+)
 from nextext.api.schemas import (
     JobCreateResponse,
     JobListItem,
@@ -58,7 +73,9 @@ from nextext.api.schemas import (
     JobStatus,
     MediaGrantResponse,
 )
+from nextext.core.pdf import PdfEngineUnavailableError
 from nextext.utils.audit_event import Actor, Target
+from nextext.utils.log_cfg import error_label
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -70,7 +87,11 @@ _LIST_AUDIT = audited("query", "job.list")
 _GET_AUDIT = audited("query", "job.get", deferred=True)
 _DELETE_AUDIT = audited("delete", "job.delete")
 _ARTIFACT_AUDIT = audited("disclose", "artifact.download", path_criteria={"name": "artifact"})
+# Deferred, so the route names the artifact in a refusal: its path has no
+# ``name`` parameter to take it from.
+_REPORT_AUDIT = audited("disclose", "artifact.download", deferred=True)
 _BATCH_AUDIT = audited("disclose", "artifact.download_batch", path_criteria={"name": "artifact"})
+_BATCH_REPORT_AUDIT = audited("disclose", "artifact.download_batch", deferred=True)
 # A grant is what lets a media element stream the upload, so it needs the
 # purpose a query needs; only its refusals are recorded.
 _GRANT_AUDIT = audited("query", "media.grant")
@@ -337,6 +358,8 @@ _BATCH_DOWNLOAD_NAMES: dict[str, str] = {
     "docint.jsonl": "nextext_docint.jsonl",
     "archive.zip": "nextext_batch.zip",
 }
+_BATCH_REPORTS = "reports.zip"
+_CLIENT_CLOSED_REQUEST = 499
 
 
 # Declared before ``/{job_id}`` so the literal ``batch`` prefix is matched
@@ -391,16 +414,64 @@ async def download_batch_artifact(
         )
     payload, content_type = rendered
     audit.emit_ids("job", job_ids, criteria={"artifact": name}, recipient=_download_recipient(name))
-    download_name = _BATCH_DOWNLOAD_NAMES[name]
-    quoted = urllib.parse.quote(download_name, safe="")
-    return Response(
-        content=payload,
-        media_type=content_type,
-        headers={
-            "Content-Disposition": (f"attachment; filename=\"{download_name}\"; filename*=UTF-8''{quoted}"),
-            "Cache-Control": "no-store",
-        },
-    )
+    return _download(_BATCH_DOWNLOAD_NAMES[name], payload, content_type)
+
+
+@router.post("/batch/reports.zip")
+async def create_batch_reports(
+    body: ReportRequest,
+    request: Request,
+    manager: JobManager = Depends(get_job_manager),  # noqa: B008 — FastAPI dependency marker
+    caller: Caller = Depends(resolve_caller),  # noqa: B008 — FastAPI dependency marker
+    audit: RequestAudit = Depends(_BATCH_REPORT_AUDIT),  # noqa: B008 — FastAPI dependency marker
+) -> Response:
+    """Return the PDF reports of all the caller's completed jobs as one ZIP.
+
+    One title and one choice of sections for every report. A job with a result
+    for none of them still has its report, whose status table says why, so no
+    file goes missing without a word. The reports are made one after the other,
+    and no further one once the client has gone. Recorded as ``disclose`` /
+    ``artifact.download_batch`` naming the jobs and the sections printed in any
+    of the reports, never the title.
+
+    Args:
+        body: The title and sections chosen.
+        request: The incoming request, for the operator's display name and to
+            notice a client that has gone.
+        manager: Job manager dependency.
+        caller: The resolved caller.
+        audit: The request's audit context.
+
+    Returns:
+        Response: The ZIP.
+    """
+    criteria: dict[str, object] = {"artifact": _BATCH_REPORTS}
+    audit.require_purpose(criteria)
+    states = await manager.list_for_owner(caller.principal)
+    completed = [state for state in states if state.status == JobStatus.COMPLETED]
+    if not completed:
+        raise HTTPException(status_code=404, detail="No completed jobs to report.")
+    job_ids = [state.job_id for state in completed]
+    # Reading a result serializes it, which for many jobs would hold the event loop.
+    chosen = await run_in_threadpool(lambda: [printed_sections(state, body.sections) for state in completed])
+    printed = {section for sections in chosen for section in sections}
+    criteria["sections"] = [section.value for section in ReportSection if section in printed]
+    context = _report_context(body, request, caller, audit)
+    recipient = _download_recipient(_BATCH_REPORTS)
+    reports: list[tuple[JobState, bytes]] = []
+    try:
+        for state, sections in zip(completed, chosen, strict=True):
+            if await request.is_disconnected():
+                audit.emit_ids("job", job_ids, outcome="error", criteria=criteria, recipient=recipient)
+                return Response(status_code=_CLIENT_CLOSED_REQUEST)
+            reports.append((state, await run_in_threadpool(render_report_pdf, state, sections, context)))
+        payload = await run_in_threadpool(build_batch_reports, reports)
+    except Exception as exc:
+        audit.emit_ids("job", job_ids, outcome="error", criteria=criteria, recipient=recipient)
+        _raise_if_pdf_unavailable(exc)
+        raise
+    audit.emit_ids("job", job_ids, criteria=criteria, recipient=recipient)
+    return _download("nextext_reports.zip", payload, "application/zip")
 
 
 # Declared before ``/{job_id}`` so the literal ``events`` segment is matched
@@ -435,6 +506,43 @@ async def stream_owner_events(
         manager.subscribe_owner(owner_id),
         media_type="text/event-stream",
         headers=headers,
+    )
+
+
+def _attachment(state: JobState, name: str, payload: bytes, content_type: str) -> Response:
+    """Wrap an artifact's bytes as a download named after the upload.
+
+    Args:
+        state: The job.
+        name: Artifact name, e.g. ``transcript.csv``.
+        payload: The bytes.
+        content_type: Their media type.
+
+    Returns:
+        Response: The download, never to be cached.
+    """
+    return _download(f"{_sanitize_filename(Path(state.file_name).stem)}_{name}", payload, content_type)
+
+
+def _download(download_name: str, payload: bytes, content_type: str) -> Response:
+    """Wrap bytes as a file download.
+
+    Args:
+        download_name: The file name offered to the browser.
+        payload: The bytes.
+        content_type: Their media type.
+
+    Returns:
+        Response: The download, never to be cached.
+    """
+    quoted = urllib.parse.quote(download_name, safe="")
+    return Response(
+        content=payload,
+        media_type=content_type,
+        headers={
+            "Content-Disposition": (f"attachment; filename=\"{download_name}\"; filename*=UTF-8''{quoted}"),
+            "Cache-Control": "no-store",
+        },
     )
 
 
@@ -868,14 +976,103 @@ async def download_artifact(
         )
     payload, content_type = rendered
     audit.emit(target=_job_target(job_id), criteria=criteria, recipient=_download_recipient(name))
-    safe_stem = _sanitize_filename(Path(state.file_name).stem)
-    download_name = f"{safe_stem}_{name}"
-    quoted = urllib.parse.quote(download_name, safe="")
-    return Response(
-        content=payload,
-        media_type=content_type,
-        headers={
-            "Content-Disposition": (f"attachment; filename=\"{download_name}\"; filename*=UTF-8''{quoted}"),
-            "Cache-Control": "no-store",
-        },
+    return _attachment(state, name, payload, content_type)
+
+
+def _operator(request: Request, caller: Caller) -> str:
+    """Name the person a report was made by.
+
+    Args:
+        request: The incoming request.
+        caller: The resolved caller.
+
+    Returns:
+        str: ``Display Name (account)`` when the gateway names a signed-in
+            user, else the principal.
+    """
+    name = trusted_display_name(request) if caller.via == "edge" else None
+    return f"{name} ({caller.principal})" if name else caller.principal
+
+
+def _report_context(body: ReportRequest, request: Request, caller: Caller, audit: RequestAudit) -> ReportContext:
+    """Collect what a report says about the request that made it.
+
+    Args:
+        body: The title and sections chosen.
+        request: The incoming request.
+        caller: The resolved caller.
+        audit: The request's audit context, for the stated case reference.
+
+    Returns:
+        ReportContext: The context.
+    """
+    return ReportContext(
+        operator=_operator(request, caller),
+        case_ref=audit.purpose.case_ref if audit.purpose else None,
+        title=body.title or None,
     )
+
+
+def _raise_if_pdf_unavailable(exc: Exception) -> None:
+    """Answer a failed render with 503 when it is the PDF engine that is missing.
+
+    Args:
+        exc: What the render raised.
+
+    Raises:
+        HTTPException: 503, when WeasyPrint's native libraries are missing.
+    """
+    if isinstance(exc, PdfEngineUnavailableError):
+        logger.error("The PDF report is unavailable: {}", error_label(exc))
+        raise HTTPException(status_code=503, detail="PDF rendering is unavailable.") from exc
+
+
+@router.post("/{job_id}/artifacts/report.pdf")
+async def create_report(
+    job_id: str,
+    body: ReportRequest,
+    request: Request,
+    manager: JobManager = Depends(get_job_manager),  # noqa: B008 — FastAPI dependency marker
+    caller: Caller = Depends(resolve_caller),  # noqa: B008 — FastAPI dependency marker
+    audit: RequestAudit = Depends(_REPORT_AUDIT),  # noqa: B008 — FastAPI dependency marker
+) -> Response:
+    """Return a completed job's results as one PDF report.
+
+    A ``POST`` because the title is free text, which a query string would
+    leave in the proxy's error log. Recorded as ``disclose`` /
+    ``artifact.download`` to ``download:pdf`` with the sections printed, never
+    the title.
+
+    Args:
+        job_id: Job identifier.
+        body: The title and sections chosen.
+        request: The incoming request, for the operator's display name.
+        manager: Job manager dependency.
+        caller: The resolved caller.
+        audit: The request's audit context.
+
+    Returns:
+        Response: The PDF.
+    """
+    criteria: dict[str, object] = {"artifact": REPORT_ARTIFACT}
+    audit.require_purpose(criteria)
+    state = await _require_job(job_id, manager, caller.principal, audit, criteria)
+    if state.status != JobStatus.COMPLETED:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Job '{job_id}' is in status '{state.status}'; artifacts unavailable.",
+        )
+    sections = printed_sections(state, body.sections)
+    if not sections:
+        raise HTTPException(status_code=404, detail=f"Job '{job_id}' produced nothing to report.")
+    criteria["sections"] = [section.value for section in sections]
+    context = _report_context(body, request, caller, audit)
+    recipient = _download_recipient(REPORT_ARTIFACT)
+    try:
+        payload = await run_in_threadpool(render_report_pdf, state, sections, context)
+    except Exception as exc:
+        audit.emit(outcome="error", target=_job_target(job_id), criteria=criteria, recipient=recipient)
+        _raise_if_pdf_unavailable(exc)
+        raise
+    audit.emit(target=_job_target(job_id), criteria=criteria, recipient=recipient)
+    return _attachment(state, REPORT_ARTIFACT, payload, "application/pdf")

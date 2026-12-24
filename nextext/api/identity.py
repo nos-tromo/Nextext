@@ -130,6 +130,29 @@ def identity_headers_trusted(request: Request) -> bool:
     return _headers_trusted(request, load_principal_env())
 
 
+def trusted_display_name(request: Request) -> str | None:
+    """Read the gateway's decorative display name, if it may be believed.
+
+    The gateway sends the name as UTF-8 and Starlette decodes header values as
+    latin-1, so the bytes are decoded again; a name that is not UTF-8 is kept
+    as read.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        str | None: The name from ``X-Auth-Name``; ``None`` when it is missing,
+            blank or not from the gateway (:func:`identity_headers_trusted`).
+    """
+    received = request.headers.get("X-Auth-Name", "").strip()
+    if not received or not identity_headers_trusted(request):
+        return None
+    try:
+        return received.encode("latin-1").decode()
+    except UnicodeError:
+        return received
+
+
 def edge_secret_enforced() -> bool:
     """Report whether the trusted header counts only from the edge gateway.
 

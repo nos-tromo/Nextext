@@ -341,15 +341,21 @@ def _unique_archive_folder(stem: str, seen: dict[str, int]) -> str:
 
     Args:
         stem: The job's file stem (may repeat across uploads).
-        seen: Running base-stem -> count map, mutated in place.
+        seen: Every name handed out -> how often its stem occurred, mutated in
+            place.
 
     Returns:
-        str: ``stem`` for the first occurrence, then ``stem_2``, ``stem_3``, …
+        str: ``stem`` for the first occurrence, then ``stem_2``, ``stem_3``, …,
+            leaving out a name another file's own stem already took.
     """
     base = stem or "result"
-    count = seen.get(base, 0) + 1
+    name, count = base, seen.get(base, 1)
+    while name in seen:
+        count += 1
+        name = f"{base}_{count}"
     seen[base] = count
-    return base if count == 1 else f"{base}_{count}"
+    seen.setdefault(name, 1)
+    return name
 
 
 _BATCH_SUMMARIES_NAME = "batch_summaries.txt"
@@ -419,6 +425,22 @@ def build_batch_archive(states: list[JobState]) -> bytes:
     if not named:
         return b""
     return _zip_members(named)
+
+
+def build_batch_reports(reports: Sequence[tuple[JobState, bytes]]) -> bytes:
+    """Bundle the jobs' PDF reports into one ZIP, side by side.
+
+    Args:
+        reports: Each job with its report, in the order they should appear.
+
+    Returns:
+        bytes: ZIP bytes; the members are named ``{stem}_report.pdf``, with a
+            number behind the stem where uploads share a name.
+    """
+    seen: dict[str, int] = {}
+    return _zip_members(
+        [(f"{_unique_archive_folder(Path(state.file_name).stem, seen)}_report.pdf", pdf) for state, pdf in reports]
+    )
 
 
 def _missing_dataframe(state: JobState, key: str) -> bool:

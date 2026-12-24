@@ -13,6 +13,7 @@ non-UI consumers (CLI logs, older clients) — the SPA renders its own
 translations keyed off the code and never displays this prose.
 """
 
+from dataclasses import dataclass
 from typing import Literal, get_args
 
 #: Why a completed job produced no transcript.
@@ -36,6 +37,24 @@ FailureCode = Literal[
 
 SKIP_REASONS: tuple[str, ...] = get_args(SkipReason)
 FAILURE_CODES: tuple[str, ...] = get_args(FailureCode)
+
+
+@dataclass
+class Coverage:
+    """How much of its input an analysis judged.
+
+    An analysis that keeps going after a failed request ends with fewer units
+    judged than it was given. The PDF report needs the difference: without it a
+    partly failed check would read as one that found nothing.
+
+    Attributes:
+        total (int): Units the analysis was given (segments, frames, requests).
+        judged (int): Units it reached a verdict on.
+    """
+
+    total: int = 0
+    judged: int = 0
+
 
 _SKIP_REASON_TEXT: dict[str, str] = {
     "vad_no_speech": "No speech detected in the audio.",

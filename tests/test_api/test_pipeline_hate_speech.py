@@ -10,7 +10,9 @@ from nextext.api import jobs as jobs_module
 from nextext.api.artifacts import render_artifact
 from nextext.api.jobs import JobState, _run_pipeline_blocking, _serialize_result
 from nextext.api.schemas import JobOptions, JobStatus
+from nextext.core.inference_trace import record_inference
 from nextext.core.keyframes import Keyframe
+from nextext.core.outcomes import Coverage
 from nextext.core.visual_context import FrameCaption
 from nextext.pipeline import TranscriptionOutcome
 from tests.audit_helpers import job_audit
@@ -194,7 +196,7 @@ def test_a_silent_clip_is_judged_from_its_captions(monkeypatch: pytest.MonkeyPat
     state = _captioned_video(monkeypatch, tmp_path, empty)
     judged: list[list[FrameCaption]] = []
 
-    def _fake_frames(captions: list[FrameCaption], inference_pipeline: Any) -> list[dict[str, Any]]:
+    def _fake_frames(captions: list[FrameCaption], **kwargs: Any) -> list[dict[str, Any]]:
         judged.append(list(captions))
         return [dict(_FRAME_FINDING)]
 
@@ -221,7 +223,7 @@ def test_a_spoken_clip_reports_transcript_then_frame_findings(monkeypatch: pytes
     row_finding = {**_DIARIZED_FINDING, "source": "transcript"}
     monkeypatch.setattr("nextext.pipeline.hate_speech_pipeline", lambda **kwargs: [dict(row_finding)])
     monkeypatch.setattr(
-        "nextext.pipeline.frame_hate_speech_pipeline", lambda captions, inference_pipeline: [dict(_FRAME_FINDING)]
+        "nextext.pipeline.frame_hate_speech_pipeline", lambda captions, **kwargs: [dict(_FRAME_FINDING)]
     )
 
     result = _run_pipeline_blocking(state, lambda *a, **k: None)
@@ -257,3 +259,84 @@ def test_hate_speech_csv_appends_the_source_column() -> None:
     lines = rendered[0].decode("utf-8").splitlines()
     assert lines[0] == "hate_speech,category,confidence,reason,text,start,speaker,translation,source"
     assert lines[2].endswith(",frame")
+
+
+def _covering(total: int, judged: int) -> Any:
+    """Build a hate-speech stub that reports how much it judged and flags nothing.
+
+    Args:
+        total (int): Units it says it was given.
+        judged (int): Units it says it judged.
+
+    Returns:
+        Any: The stub, taking either pipeline's arguments.
+    """
+
+    def _pipeline(*args: Any, coverage: Coverage, **kwargs: Any) -> list[dict[str, Any]]:
+        coverage.total += total
+        coverage.judged += judged
+        return []
+
+    return _pipeline
+
+
+def test_the_worker_keeps_how_much_was_judged(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Transcript and frames are counted apart, and entities by the requests that were answered.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Fixture for patching module attributes.
+        tmp_path (Path): Temporary directory fixture.
+    """
+    spoken = pd.DataFrame({"start": ["0:00:00"], "end": ["0:00:02"], "speaker": [""], "text": ["Hallo."]})
+    state = _captioned_video(monkeypatch, tmp_path, spoken)
+    state.options = state.options.model_copy(update={"words": True})
+
+    def _wordlevel(*args: Any) -> tuple[None, None, None]:
+        record_inference("ner", "gliner", ok=True)
+        record_inference("ner", "gliner", ok=False)
+        return None, None, None
+
+    monkeypatch.setattr("nextext.pipeline.wordlevel_pipeline", _wordlevel)
+    monkeypatch.setattr("nextext.pipeline.hate_speech_pipeline", _covering(5, 3))
+    monkeypatch.setattr("nextext.pipeline.frame_hate_speech_pipeline", _covering(1, 1))
+
+    result = _run_pipeline_blocking(state, lambda *a, **k: None)
+
+    assert result["coverage"] == {
+        "entities": Coverage(total=2, judged=1),
+        "hate_speech_segments": Coverage(total=5, judged=3),
+        "hate_speech_frames": Coverage(total=1, judged=1),
+    }
+
+
+def test_the_worker_keeps_what_was_judged_of_a_silent_clip(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The captions of a clip without speech are counted too.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Fixture for patching module attributes.
+        tmp_path (Path): Temporary directory fixture.
+    """
+    empty = pd.DataFrame({"start": [], "end": [], "speaker": [], "text": []})
+    state = _captioned_video(monkeypatch, tmp_path, empty)
+    monkeypatch.setattr("nextext.pipeline.frame_hate_speech_pipeline", _covering(1, 0))
+
+    result = _run_pipeline_blocking(state, lambda *a, **k: None)
+
+    assert result["coverage"] == {"hate_speech_frames": Coverage(total=1, judged=0)}
+
+
+def test_no_entity_request_leaves_no_coverage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Without an entity endpoint nothing was searched, and nothing claims it was.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Fixture for patching module attributes.
+        tmp_path (Path): Temporary directory fixture.
+    """
+    spoken = pd.DataFrame({"start": ["0:00:00"], "end": ["0:00:02"], "speaker": [""], "text": ["Hallo."]})
+    state = _captioned_video(monkeypatch, tmp_path, spoken)
+    state.options = JobOptions.model_validate({"task": "transcribe", "words": True})
+    monkeypatch.setattr("nextext.pipeline.wordlevel_pipeline", lambda *args: (None, None, None))
+
+    result = _run_pipeline_blocking(state, lambda *a, **k: None)
+
+    assert result["coverage"] == {}

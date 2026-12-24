@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { ChevronDownIcon, DownloadButton, Menu, MenuItem } from '@infra/ui'
-import { downloadBatchArtifact } from '../../lib/download'
+import { useAppConfig } from '../../hooks/useAppConfig'
+import { downloadBatchArtifact, downloadBatchReports } from '../../lib/download'
+import { ALL_REPORT_SECTIONS } from '../../lib/reportSections'
 import { useT } from '../../i18n/LanguageContext'
 import { describeError } from '../../api/errorMessage'
 import type { ErrorDescriptor } from '../../api/errorMessage'
+import { ReportDialog } from '../results/ReportDialog'
 
 interface BatchDownloadMenuProps {
   /** Number of completed jobs available to include in the batch. */
@@ -26,7 +29,10 @@ const ITEMS: BatchItem[] = [
 
 /**
  * A "Download all jobs" dropdown that bundles every completed job into a
- * single download — either a combined docint JSONL or a ZIP of all outputs.
+ * single download: a combined docint JSONL, a ZIP of all outputs or a ZIP of
+ * the PDF reports. The reports open {@link ReportDialog} first, whose choices
+ * apply to all of them. The job list does not say what each job produced, so
+ * every section is on offer, the faces only where the deployment looks for them.
  *
  * Disabled until at least one job completes. A busy state prevents a second
  * concurrent download; failures surface inline next to the trigger. Dismissal
@@ -38,6 +44,8 @@ export function BatchDownloadMenu({ completedCount }: BatchDownloadMenuProps) {
   const t = useT()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<ErrorDescriptor | null>(null)
+  const [reportOpen, setReportOpen] = useState(false)
+  const withFaces = (useAppConfig().data?.faces ?? 'off') !== 'off'
 
   const disabled = completedCount === 0 || busy !== null
 
@@ -80,7 +88,25 @@ export function BatchDownloadMenu({ completedCount }: BatchDownloadMenuProps) {
             {t(item.labelKey)}
           </MenuItem>
         ))}
+        <MenuItem
+          onSelect={() => {
+            setError(null)
+            setReportOpen(true)
+          }}
+        >
+          {t('jobs.reports_zip')}
+        </MenuItem>
       </Menu>
+      {reportOpen && (
+        <ReportDialog
+          heading={t('report.create_all')}
+          note={t('report.applies_to_all')}
+          creatingLabel={t('report.creating_all')}
+          sections={ALL_REPORT_SECTIONS.filter((section) => section !== 'faces' || withFaces)}
+          onCreate={downloadBatchReports}
+          onClose={() => setReportOpen(false)}
+        />
+      )}
     </div>
   )
 }
