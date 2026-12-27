@@ -505,7 +505,7 @@ def test_right_to_left_text_gets_its_direction_per_cell() -> None:
 
     assert '<td class="t-text" dir="rtl">متى' in body
     assert '<td class="t-text">12 Zeilen' in body
-    assert '<td class="t-text">Wann?' in body
+    assert '<td class="t-text t-translation" lang="en">Wann?' in body
 
 
 def test_a_finding_shows_category_confidence_and_place() -> None:
@@ -606,6 +606,127 @@ def test_the_ai_notice_is_printed_once_per_page() -> None:
 
     assert len(document.pages) >= 3
     assert [count(page._page_box) for page in document.pages] == [1] * len(document.pages)
+
+
+def _lines(document: Any, css_class: str) -> list[list[tuple[str, float, float]]]:
+    """Read the laid-out lines of every element carrying a class.
+
+    WeasyPrint's boxes gain their geometry during layout, not as declared
+    attributes, so they are handled as ``Any``.
+
+    Args:
+        document: The rendered document.
+        css_class: The class of the table cells or blocks to look at.
+
+    Returns:
+        list[list[tuple[str, float, float]]]: Per element its lines, each as its
+            text and the space it leaves at the left and at the right edge.
+    """
+    from weasyprint.formatting_structure import boxes
+
+    blocks: list[list[tuple[str, float, float]]] = []
+    laid_out: list[Any] = [box for page in document.pages for box in page._page_box.descendants()]
+    containers: list[Any] = [box for box in laid_out if isinstance(box, boxes.BlockContainerBox)]
+    for block in containers:
+        if block.element is None or css_class not in (block.element.get("class") or "").split():
+            continue
+        left = block.content_box_x()
+        lines: list[tuple[str, float, float]] = []
+        for line in block.children:
+            if not isinstance(line, boxes.LineBox):
+                continue
+            runs: list[Any] = [box for box in line.descendants() if isinstance(box, boxes.TextBox)]
+            if runs:
+                start = min(run.position_x for run in runs) - left
+                end = left + block.width - max(run.position_x + run.width for run in runs)
+                lines.append(("".join(run.text for run in runs), start, end))
+        if lines:
+            blocks.append(lines)
+    return blocks
+
+
+_LONG_TEXT = (
+    "Die ehrenamtlichen Zählteams begingen jeden Monat die nördliche Ästuarroute und hielten die Anzahl der "
+    "Watvögel an jedem der zwölf festen Beobachtungspunkte entlang der Uferbefestigung fest. Ihre Aufzeichnungen "
+    "beschreiben Gezeitenwechsel, Witterungsverhältnisse und die Naturschutzfortbildungsveranstaltungen, die neue "
+    "Ehrenamtliche vor ihrem ersten Einsatz besuchten."
+)
+
+
+def _long_state(text: str = _LONG_TEXT, *, language: str = "de", **result: Any) -> JobState:
+    """Build a translated job whose texts each run over several lines.
+
+    Args:
+        text: The first row's original text.
+        language: The translation's language.
+        **result: Further result fields.
+
+    Returns:
+        JobState: The job.
+    """
+    transcript = _transcript(text=[text, "Kurz."], translation=[_LONG_TEXT, "Kurz."])
+    return _state(transcript=transcript, transcript_language=language, **result)
+
+
+def _paginate(state: JobState) -> Any:
+    """Lay out a job's whole report.
+
+    Args:
+        state: The job.
+
+    Returns:
+        Any: The rendered document.
+    """
+    return _documents()(report.render_report_html(state, list(ReportSection), CONTEXT)).render()
+
+
+def test_the_pdf_justifies_transcript_translation_and_captions() -> None:
+    """Every line but a text's last reaches the right edge."""
+    state = _long_state(frame_captions=[FrameCaption(time_sec=1.0, caption=_LONG_TEXT)])
+    document = _paginate(state)
+
+    for css_class in ("t-text", "src"):
+        inner = [line for block in _lines(document, css_class) for line in block[:-1]]
+        assert len(inner) > 2, css_class
+        assert max(right for _, _, right in inner) < 0.5, css_class
+    assert len(_lines(document, "t-translation")[0]) > 2
+
+
+def test_a_justified_transcript_keeps_its_line_breaks() -> None:
+    """A line that ends at a break in the text is not stretched."""
+    lines = _lines(_paginate(_long_state(f"Eine kurze Zeile.\n{_LONG_TEXT}")), "t-text")[0]
+
+    assert lines[0][0].strip() == "Eine kurze Zeile."
+    assert lines[0][2] > 20
+
+
+def test_only_machine_written_text_is_hyphenated() -> None:
+    """A hyphen added to what was said is one the recording never had."""
+    document = _paginate(_long_state())
+    from weasyprint.css.properties import INITIAL_VALUES
+
+    hyphen = str(INITIAL_VALUES["hyphenate_character"])
+    original, translation = _lines(document, "t-text")[:2]
+
+    assert not any(text.endswith(hyphen) for text, _, _ in original)
+    assert any(text.endswith(hyphen) for text, _, _ in translation)
+
+
+def test_the_translation_is_marked_with_its_own_language() -> None:
+    """The report's language would hyphenate a translation by the wrong rules."""
+    body = _render(_long_state(language="fr"))
+
+    assert '<td class="t-text t-translation" lang="fr">' in body
+
+
+def test_right_to_left_transcripts_stay_flush_right() -> None:
+    """WeasyPrint would indent a justified right-to-left line by its trailing space."""
+    arabic = "وصل الزوار إلى المكتبة الجديدة في الصباح الباكر وتحدثوا عن الكتب القديمة " * 4
+    lines = _lines(_paginate(_long_state(arabic.strip())), "t-text")[0]
+
+    assert len(lines) > 2
+    assert max(right for _, _, right in lines) < 0.5
+    assert max(left for _, left, _ in lines[:-1]) > 1
 
 
 def test_the_document_fetches_nothing_but_embedded_data(tmp_path: Path) -> None:
