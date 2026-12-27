@@ -4,7 +4,6 @@ import { Banner, EmptyState, PlayButton, Spinner, WarningIcon } from '@infra/ui'
 import { useT } from '../../i18n/LanguageContext'
 import { describeError } from '../../api/errorMessage'
 import { resultSkipMessageKey } from '../../lib/outcomeMessages'
-import { DownloadButtons } from './DownloadButtons'
 import { ReportDialog } from './ReportDialog'
 import { ResultDownloadMenu } from './ResultDownloadMenu'
 import { TranscriptTab } from './TranscriptTab'
@@ -17,7 +16,7 @@ import { EntitiesTab } from './EntitiesTab'
 import { HateSpeechTab } from './HateSpeechTab'
 import { cn } from '../../lib/cn'
 import { useMediaPlayerStore } from '../../lib/mediaPlayerStore'
-import { downloadsFor, type ResultTabId } from '../../lib/resultDownloads'
+import { downloadGroups, type ResultTabId } from '../../lib/resultDownloads'
 import { reportSections } from '../../lib/reportSections'
 import { downloadReport } from '../../lib/download'
 import { useAppConfig } from '../../hooks/useAppConfig'
@@ -39,8 +38,8 @@ interface TabSpec {
  * Calls {@link useJobResult} (always enabled — the parent is responsible for
  * only mounting ResultPanel on a terminal job). Handles loading, error, null
  * result, and skipped-job states. Renders only the tabs whose data is present
- * in the result. The header carries the active tab's download menu, which also
- * opens the PDF report's dialog, the player and "Download all (.zip)".
+ * in the result. The header carries the player and the job's one download menu,
+ * which also opens the PDF report's dialog.
  *
  * @param jobId - The job whose result to fetch and display.
  * @param fileName - The original upload filename; used to derive the stem for
@@ -145,8 +144,8 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
   return (
     <div className="space-y-4">
       {skippedBanner}
-      {/* Header row: tabs on the left; the active tab's downloads, play and the
-          archive on the right, which stay put when the tab changes. */}
+      {/* Header row: tabs on the left; play and the job's downloads on the
+          right, which stay put when the tab changes. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <nav className="flex flex-wrap gap-1" aria-label={t('results.tab_nav_label')}>
           {availableTabs.map((tab) => (
@@ -167,14 +166,6 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
           ))}
         </nav>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {/* Keyed by tab so a busy or failed download does not carry over. */}
-          <ResultDownloadMenu
-            key={resolvedTab}
-            jobId={jobId}
-            tabLabel={availableTabs.find((tab) => tab.id === resolvedTab)?.label ?? ''}
-            items={downloadsFor(resolvedTab, result, stem, t)}
-            onReport={sections.length > 0 ? () => setReportOpen(true) : undefined}
-          />
           {/* Opens the recording without jumping anywhere; the timestamps in
               the tabs below are the seek controls. Hidden when the upload is
               gone, since the player would only 404. */}
@@ -186,15 +177,11 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
               }
             />
           )}
-          <DownloadButtons
+          <ResultDownloadMenu
             jobId={jobId}
-            items={[
-              {
-                name: 'archive.zip',
-                title: t('artifacts.download_archive'),
-                fileName: `${stem}_archive.zip`,
-              },
-            ]}
+            stem={stem}
+            groups={downloadGroups(availableTabs, result, stem, t)}
+            onReport={sections.length > 0 ? () => setReportOpen(true) : undefined}
           />
         </div>
       </div>

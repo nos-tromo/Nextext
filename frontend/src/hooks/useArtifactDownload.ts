@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { downloadArtifact } from '../lib/download'
 import { describeError } from '../api/errorMessage'
 import type { ErrorDescriptor } from '../api/errorMessage'
-import type { DownloadSpec } from '../components/results/DownloadButtons'
+import type { DownloadSpec } from '../lib/resultDownloads'
 
 /**
  * A job's artifact downloads, with one busy state and the last failure.

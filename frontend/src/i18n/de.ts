@@ -84,9 +84,6 @@ export const de: Strings = {
   'processing.failed': 'Fehlgeschlagen',
   'processing.cancelled': 'Abgebrochen',
 
-  // artifacts
-  'artifacts.download_archive': 'Alles herunterladen (.zip)',
-
   // PDF-Report (ReportDialog)
   'report.create': 'PDF-Report erstellen',
   'report.create_all': 'PDF-Reports erstellen',
@@ -104,17 +101,16 @@ export const de: Strings = {
   'report.submit': 'Erstellen',
 
   // downloads
-  'downloads.transcript_txt': 'Transkript TXT',
+  'downloads.menu': 'Ergebnisse herunterladen',
+  'downloads.whole_job': 'Gesamter Auftrag',
+  'downloads.all_zip': 'Alle Ergebnisse (ZIP)',
+  'downloads.single_results': 'Einzelne Ergebnisse',
   'downloads.keyframes_zip': 'Keyframes (ZIP)',
-  'downloads.faces_zip': 'Gesichter (ZIP)',
+  'downloads.faces_zip': 'Bilder (ZIP)',
   'downloads.faces_csv': 'Erkennungen (CSV)',
-  'downloads.translation_txt': 'Übersetzung TXT',
   'downloads.report_pdf': 'PDF-Report',
 
   // results (ResultPanel and its tabs)
-  // Barrierefreier Name eines Download-Buttons, dessen Chip nur das Format zeigt.
-  'results.download_artifact': '{label} herunterladen',
-  'results.download_tab': '{tab} herunterladen',
   'results.tab_transcript': 'Transkript',
   'results.tab_visual_context': 'Visueller Kontext',
   'results.tab_faces': 'Gesichter',
@@ -158,7 +154,6 @@ export const de: Strings = {
   'results.no_visual_context': 'Kein visueller Kontext für diesen Auftrag erstellt.',
   'results.visual_context_hint': 'Was das Video zu den jeweils ausgewerteten Zeitpunkten zeigte. Eine Zusammenfassung dieses Auftrags berücksichtigt diese Beschreibungen ebenfalls, sofern eine angefordert wurde.',
   'results.keyframes_only': 'Die Keyframes wurden extrahiert, aber nicht beschrieben. Lade sie herunter, um sie anzusehen.',
-  'artifacts.download_keyframes': 'Die extrahierten Keyframes als ZIP-Archiv herunterladen',
   'artifacts.download_face_best': 'Bestes Bild herunterladen',
   'results.face_person': 'Person {n}',
   'results.face_single': 'Gesicht {n}',

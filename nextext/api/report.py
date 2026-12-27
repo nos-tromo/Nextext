@@ -1031,9 +1031,11 @@ class _Report:
         cells = [f'<td class="t-time">{_esc(segment.start)}{end}</td>']
         if self.speakers:
             cells.append(f'<td class="t-speaker">{_esc(segment.speaker)}</td>')
+        cells.append(f'<td class="t-text"{direction_attribute(segment.text)}>{_esc(segment.text.strip())}</td>')
         translation = segment.translation or ""
-        for text in (segment.text, translation) if self.has_translation else (segment.text,):
-            cells.append(f'<td class="t-text"{direction_attribute(text)}>{_esc(text.strip())}</td>')
+        if self.has_translation:
+            attributes = f' lang="{_esc(self.result.transcript_language or "")}"{direction_attribute(translation)}'
+            cells.append(f'<td class="t-text t-translation"{attributes}>{_esc(translation.strip())}</td>')
         keep = max(len(segment.text), len(translation)) <= _KEEP_TOGETHER_CHARS
         return f"<tr{' class="keep"' if keep else ''}>{''.join(cells)}</tr>"
 
@@ -1080,4 +1082,13 @@ table.pair, table.bars { width: 100%; border-collapse: collapse; table-layout: f
 .transcript .t-time { width: 19mm; font-variant-numeric: tabular-nums; }
 .transcript .t-speaker { width: 25mm; }
 .transcript .end { color: #666; font-size: 8pt; }
+/* The shared sheet leaves transcripts ragged; this report justifies them and the
+   frames' descriptions, by its rules: `pre-line`, since WeasyPrint stretches no
+   other spaces, hyphens only in machine-written text, never in what was said,
+   and right-to-left text ragged. */
+@media print {
+  table.transcript td.t-text { white-space: pre-line; }
+  table.transcript td.t-text:not([dir="rtl"]), .src:not([dir="rtl"]) { text-align: justify; }
+  .t-translation, .src { hyphens: auto; }
+}
 """

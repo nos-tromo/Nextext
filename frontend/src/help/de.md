@@ -103,15 +103,18 @@ Es werden nur die Reiter angezeigt, für die Ergebnisse vorliegen:
 
 ## Ergebnisse herunterladen
 
-- Das Downloadsymbol mit Pfeil neben den Reitern lädt den Inhalt des geöffneten
-  Reiters herunter, zum Beispiel als Tabelle oder Text.
-- **PDF-Report** im selben Menü fasst alle Ergebnisse des Auftrags in einem PDF
-  zusammen, egal welcher Reiter geöffnet ist. Sie wählen den Titel und die
-  Abschnitte. **Gesichter** sind nur enthalten, wenn Sie den Abschnitt
-  auswählen. Haben Sie unter **Zweck** ein Aktenzeichen angegeben, steht es auf
-  jeder Seite.
-- **Alles herunterladen (.zip)** lädt alle Ergebnisse des Auftrags herunter. Der
+- Das Downloadsymbol mit Pfeil neben den Reitern (**Ergebnisse herunterladen**)
+  öffnet ein Menü mit allen Downloads des Auftrags. Es ist in jedem Reiter
+  gleich.
+- **Alle Ergebnisse (ZIP)** lädt alle Ergebnisse des Auftrags herunter. Der
   PDF-Report ist nicht dabei.
+- **PDF-Report** fasst alle Ergebnisse des Auftrags in einem PDF zusammen. Sie
+  wählen den Titel und die Abschnitte. **Gesichter** sind nur enthalten, wenn
+  Sie den Abschnitt auswählen. Haben Sie unter **Zweck** ein Aktenzeichen
+  angegeben, steht es auf jeder Seite.
+- Unter **Einzelne Ergebnisse** laden Sie ein einzelnes Ergebnis herunter, zum
+  Beispiel das Transkript als Tabelle oder Text. Klicken Sie dazu in seiner Zeile
+  auf das gewünschte Format.
 - **Alle Aufträge herunterladen** oberhalb der Auftragsliste bietet drei
   Formate: **Gesamter Batch (ZIP)** enthält die Ergebnisse aller fertigen
   Aufträge, **Kombinierte JSONL (Document Intelligence)** die Transkripte in

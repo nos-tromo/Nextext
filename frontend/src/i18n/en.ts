@@ -81,9 +81,6 @@ export const en = {
   'processing.failed': 'Failed',
   'processing.cancelled': 'Cancelled',
 
-  // artifacts
-  'artifacts.download_archive': 'Download all (.zip)',
-
   // PDF report (ReportDialog)
   'report.create': 'Create PDF report',
   'report.create_all': 'Create PDF reports',
@@ -102,17 +99,16 @@ export const en = {
 
   // downloads (per-artifact button labels; CSV/XLSX/TXT/PNG/JSONL are format
   // abbreviations, identical in both locales, and stay as plain literals)
-  'downloads.transcript_txt': 'Transcript TXT',
+  'downloads.menu': 'Download results',
+  'downloads.whole_job': 'Whole job',
+  'downloads.all_zip': 'All results (ZIP)',
+  'downloads.single_results': 'Single results',
   'downloads.keyframes_zip': 'Keyframes (ZIP)',
-  'downloads.faces_zip': 'Faces (ZIP)',
+  'downloads.faces_zip': 'Images (ZIP)',
   'downloads.faces_csv': 'Detections (CSV)',
-  'downloads.translation_txt': 'Translation TXT',
   'downloads.report_pdf': 'PDF report',
 
   // results (ResultPanel and its tabs)
-  // Accessible name for a download button whose visible chip is the bare format.
-  'results.download_artifact': 'Download {label}',
-  'results.download_tab': 'Download {tab}',
   'results.tab_transcript': 'Transcript',
   'results.tab_visual_context': 'Visual context',
   'results.tab_faces': 'Faces',
@@ -156,7 +152,6 @@ export const en = {
   'results.no_visual_context': 'No visual context produced for this job.',
   'results.visual_context_hint': 'What the video showed at each sampled moment. A summary of this job draws on these descriptions too, when one was requested.',
   'results.keyframes_only': 'The keyframes were sampled but not described. Download them to see them.',
-  'artifacts.download_keyframes': 'Download the sampled keyframes as a ZIP archive',
   'artifacts.download_face_best': 'Download best image',
   'results.face_person': 'Person {n}',
   'results.face_single': 'Face {n}',

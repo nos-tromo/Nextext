@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { JobSnapshot } from '../../api/types'
 import { ResultPanel } from './ResultPanel'
@@ -377,25 +377,6 @@ describe('ResultPanel', () => {
       expect(screen.getByText(/Failed to load results/)).toBeInTheDocument(),
     )
   })
-
-  it('renders the archive download button with stem-prefixed filename', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () =>
-        new Response(JSON.stringify(makeSnapshot()), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
-      ),
-    )
-
-    const screenApi = mountResultPanel('j1', 'clip.wav')
-
-    await waitFor(() => {
-      const btn = screenApi.getByRole('button', { name: 'Download all (.zip)' })
-      expect(btn).toBeInTheDocument()
-    })
-  })
 })
 
 describe('ResultPanel media player', () => {
@@ -491,45 +472,53 @@ function serve(snapshot: JobSnapshot) {
   )
 }
 
-/** The header's right-hand cluster, found from the archive download it always holds. */
+/** The header's one download menu. */
+const downloads = () => screen.getByRole('button', { name: 'Download results' })
+
+/** The header's right-hand cluster, found from the download menu it always holds. */
 function cluster(): HTMLElement {
-  return screen.getByRole('button', { name: 'Download all (.zip)' }).closest('.ml-auto') as HTMLElement
+  return downloads().closest('.ml-auto') as HTMLElement
 }
 
+/** Opens the menu and reads its rows. */
+function offered(): (string | null)[] {
+  fireEvent.click(downloads())
+  return screen.getAllByRole('menuitem').map((m) => m.textContent)
+}
+
+const JOB = ['All results (ZIP)', 'PDF report']
+const TRANSCRIPT = ['Transcript CSV', 'Transcript XLSX', 'Transcript TXT', 'Transcript JSONL']
+
 describe('ResultPanel downloads in the header', () => {
-  it("offers the active tab's download menu in the header, before play and the archive", async () => {
+  it('has one download control, after play', async () => {
     serve(makeSnapshot({ media_url: '/api/v1/jobs/j1/media?token=t' }))
     mountResultPanel('j1', 'clip.wav')
     await screen.findByText('Hello world')
 
     const names = Array.from(cluster().querySelectorAll('button')).map((b) => b.getAttribute('aria-label'))
-    expect(names).toEqual(['Download Transcript', 'Open player', 'Download all (.zip)'])
-    fireEvent.click(screen.getByRole('button', { name: 'Download Transcript' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['CSV', 'XLSX', 'TXT', 'JSONL', 'PDF report'])
+    expect(names).toEqual(['Open player', 'Download results'])
   })
 
-  it('swaps the menu when the tab changes', async () => {
+  it('offers the same downloads whichever tab is open', async () => {
     serve(makeSnapshot({ summary: 'Ein kurzer Text.' }))
     mountResultPanel('j1', 'clip.wav')
     await screen.findByText('Hello world')
 
+    const all = [...JOB, ...TRANSCRIPT, 'Summary TXT']
+    expect(offered()).toEqual(all)
+    fireEvent.click(downloads())
     fireEvent.click(screen.getByRole('button', { name: 'Summary' }))
-    expect(within(cluster()).queryByRole('button', { name: 'Download Transcript' })).toBeNull()
-    fireEvent.click(within(cluster()).getByRole('button', { name: 'Download Summary' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['TXT', 'PDF report'])
+    expect(offered()).toEqual(all)
   })
 
-  it("starts the next tab's downloads clean", async () => {
-    vi.mocked(downloadArtifact).mockRejectedValueOnce(new Error('boom'))
-    serve(makeSnapshot({ summary: 'Ein kurzer Text.' }))
+  it('names every file after the upload', async () => {
+    serve(makeSnapshot())
     mountResultPanel('j1', 'clip.wav')
     await screen.findByText('Hello world')
 
-    fireEvent.click(within(cluster()).getByRole('button', { name: 'Download Transcript' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'CSV' }))
-    await waitFor(() => expect(cluster().querySelector('.text-danger')).not.toBeNull())
-    fireEvent.click(screen.getByRole('button', { name: 'Summary' }))
-    expect(cluster().querySelector('.text-danger')).toBeNull()
+    offered()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'All results (ZIP)' }))
+    await waitFor(() => expect(downloadArtifact).toHaveBeenCalledWith('j1', 'archive.zip', 'clip_archive.zip'))
   })
 
   it('keeps the cluster right-aligned when the header wraps', async () => {
@@ -546,16 +535,15 @@ describe('ResultPanel downloads in the header', () => {
     mountResultPanel('j1', 'clip.wav')
 
     expect(await screen.findByText(/sampled but not described/)).toBeInTheDocument()
-    fireEvent.click(within(cluster()).getByRole('button', { name: 'Download Visual context' }))
-    expect(screen.getByRole('menuitem', { name: 'Keyframes (ZIP)' })).toBeInTheDocument()
+    expect(offered()).toContain('Visual context Keyframes (ZIP)')
   })
 
-  it('offers no tab menu for an empty transcript', async () => {
+  it('offers no transcript files for an empty transcript', async () => {
     serve(makeSnapshot({ transcript: [] }))
     mountResultPanel('j1', 'clip.wav')
 
-    await screen.findByRole('button', { name: 'Download all (.zip)' })
-    expect(within(cluster()).queryByRole('button', { name: /^Download Transcript$/ })).toBeNull()
+    await screen.findByRole('button', { name: 'Download results' })
+    expect(offered().filter((name) => name?.startsWith('Transcript'))).toEqual([])
   })
 
   it('shows an empty state when there is no result', async () => {
@@ -565,7 +553,7 @@ describe('ResultPanel downloads in the header', () => {
     expect((await screen.findByText('No result data available.')).closest('.border-dashed')).not.toBeNull()
   })
 
-  it('says which tab is active, since the header downloads belong to it', async () => {
+  it('says which tab is active', async () => {
     serve(makeSnapshot({ summary: 'Ein kurzer Text.' }))
     mountResultPanel('j1', 'clip.wav')
     await screen.findByText('Hello world')
@@ -604,18 +592,17 @@ describe('ResultPanel faces', () => {
     serve(makeSnapshot({ faces: FACES }))
     mountResultPanel('j1', 'clip.mp4')
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Faces' }))
-    fireEvent.click(within(cluster()).getByRole('button', { name: 'Download Faces' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Faces (ZIP)', 'Detections (CSV)', 'PDF report'])
+    await screen.findByRole('button', { name: 'Faces' })
+    expect(offered()).toEqual([...JOB, ...TRANSCRIPT, 'Faces Images (ZIP)', 'Faces Detections (CSV)'])
   })
 
-  it('offers no faces menu when no face was found', async () => {
+  it('offers no faces files when no face was found', async () => {
     serve(makeSnapshot({ faces: { ...FACES, entries: [] } }))
     mountResultPanel('j1', 'clip.mp4')
 
     fireEvent.click(await screen.findByRole('button', { name: 'Faces' }))
     expect(screen.getByText('No faces found.')).toBeInTheDocument()
-    expect(within(cluster()).queryByRole('button', { name: 'Download Faces' })).toBeNull()
+    expect(offered()).toEqual([...JOB, ...TRANSCRIPT])
   })
 
   it('shows no faces tab when the job has no face result', async () => {
@@ -642,17 +629,16 @@ describe('the PDF report', () => {
     mountResultPanel('j1', 'clip.wav')
   }
 
-  it.each(['Transcript', 'Summary'])('opens its dialog from the download menu of the tab %s', async (tab) => {
+  it('opens its dialog from the download menu', async () => {
     serve({ summary: 'A short text.' })
-    fireEvent.click(await screen.findByRole('button', { name: tab }))
-    fireEvent.click(screen.getByRole('button', { name: `Download ${tab}` }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Download results' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'PDF report' }))
     expect(screen.getByRole('dialog', { name: 'Create PDF report' })).toBeInTheDocument()
   })
 
   it('is created for this job and named after its file', async () => {
     serve({ summary: 'A short text.' })
-    fireEvent.click(await screen.findByRole('button', { name: 'Download Transcript' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Download results' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'PDF report' }))
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -667,6 +653,6 @@ describe('the PDF report', () => {
   it('is not offered for a result a report could print nothing of', async () => {
     serve({ transcript: [], faces: { outcome: 'ok', grouped: false, truncated: false, entries: [] } })
     await screen.findByRole('button', { name: 'Faces' })
-    expect(document.querySelector('[aria-haspopup="menu"]')).toBeNull()
+    expect(offered()).toEqual(['All results (ZIP)'])
   })
 })

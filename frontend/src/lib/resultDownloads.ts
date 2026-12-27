@@ -1,4 +1,3 @@
-import type { DownloadSpec } from '../components/results/DownloadButtons'
 import type { JobResult } from '../api/types'
 import type { useT } from '../i18n/LanguageContext'
 import { transcriptHasTranslation } from './transcriptTable'
@@ -14,6 +13,23 @@ export type ResultTabId =
   | 'entities'
   | 'hate_speech'
 
+/** One file a job offers. */
+export interface DownloadSpec {
+  /** Artifact name on the backend, e.g. `transcript.csv`. */
+  name: string
+  /** What the menu shows, e.g. `CSV`. */
+  label: string
+  /** Suggested download file name shown to the browser, e.g. `clip_transcript.csv`. */
+  fileName: string
+}
+
+/** One result and its files: a line of the download menu. */
+export interface DownloadGroup {
+  id: ResultTabId | 'translation'
+  label: string
+  items: DownloadSpec[]
+}
+
 type Translate = ReturnType<typeof useT>
 
 /** A tab's CSV and XLSX pair, which most tables offer. */
@@ -25,13 +41,9 @@ function table(artifact: string, stem: string): DownloadSpec[] {
 }
 
 /**
- * The downloads a result tab offers, in the order its header shows them.
+ * The files of one result tab, in the order the download menu shows them.
  *
- * One list for the whole panel, so the header can show the active tab's
- * formats beside play and the archive instead of each tab hanging its own row
- * of buttons under its content.
- *
- * @param tab - The active tab.
+ * @param tab - The tab.
  * @param result - The job's result.
  * @param stem - The upload's name without its extension, prefixing every file.
  * @param t - The translator, for the labels that are words rather than formats.
@@ -43,7 +55,6 @@ export function downloadsFor(tab: ResultTabId, result: JobResult, stem: string, 
         {
           name: 'keyframes.zip',
           label: t('downloads.keyframes_zip'),
-          title: t('artifacts.download_keyframes'),
           fileName: `${stem}_keyframes.zip`,
         },
       ]
@@ -54,12 +65,7 @@ export function downloadsFor(tab: ResultTabId, result: JobResult, stem: string, 
       if (result.transcript.length === 0) return []
       return [
         ...table('transcript', stem),
-        ...(transcriptHasTranslation(result.transcript)
-          ? [
-              { name: 'transcript.txt', label: t('downloads.transcript_txt'), fileName: `${stem}_transcript.txt` },
-              { name: 'translation.txt', label: t('downloads.translation_txt'), fileName: `${stem}_translation.txt` },
-            ]
-          : [{ name: 'transcript.txt', label: 'TXT', fileName: `${stem}_transcript.txt` }]),
+        { name: 'transcript.txt', label: 'TXT', fileName: `${stem}_transcript.txt` },
         { name: 'docint.jsonl', label: 'JSONL', fileName: `${stem}_docint.jsonl` },
       ]
     case 'visual_context':
@@ -88,4 +94,31 @@ export function downloadsFor(tab: ResultTabId, result: JobResult, stem: string, 
     case 'hate_speech':
       return table('hate_speech', stem)
   }
+}
+
+/**
+ * Every result with files to download, in the order of the tabs.
+ *
+ * The translation has no tab of its own but a file of its own, so it follows
+ * the transcript as its own line.
+ *
+ * @param tabs - The result's tabs.
+ * @param result - The job's result.
+ * @param stem - The upload's name without its extension, prefixing every file.
+ * @param t - The translator.
+ * @returns One group per result; results without files are left out.
+ */
+export function downloadGroups(
+  tabs: { id: ResultTabId; label: string }[],
+  result: JobResult,
+  stem: string,
+  t: Translate,
+): DownloadGroup[] {
+  const groups = tabs.flatMap<DownloadGroup>(({ id, label }) => {
+    const own: DownloadGroup = { id, label, items: downloadsFor(id, result, stem, t) }
+    if (id !== 'transcript' || !transcriptHasTranslation(result.transcript)) return [own]
+    const file = { name: 'translation.txt', label: 'TXT', fileName: `${stem}_translation.txt` }
+    return [own, { id: 'translation', label: t('results.col_translation'), items: [file] }]
+  })
+  return groups.filter((group) => group.items.length > 0)
 }
