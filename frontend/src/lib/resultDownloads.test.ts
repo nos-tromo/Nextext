@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { downloadsFor } from './resultDownloads'
+import { downloadGroups, downloadsFor } from './resultDownloads'
 import type { JobResult, TranscriptSegment } from '../api/types'
 
 const t = (key: string) => key
@@ -47,23 +47,12 @@ describe('downloadsFor', () => {
     ])
   })
 
-  it('splits transcript TXT when a translation exists', () => {
-    expect(names('transcript', result({ transcript: [seg('hello')] }))).toEqual([
-      ['transcript.csv', 'CSV', 'clip_transcript.csv'],
-      ['transcript.xlsx', 'XLSX', 'clip_transcript.xlsx'],
-      ['transcript.txt', 'downloads.transcript_txt', 'clip_transcript.txt'],
-      ['translation.txt', 'downloads.translation_txt', 'clip_translation.txt'],
-      ['docint.jsonl', 'JSONL', 'clip_docint.jsonl'],
-    ])
-  })
-
   it('offers the described frames as TXT and the frames as a ZIP', () => {
     const r = result({ frame_captions: [{ time_sec: 1, caption: 'Ein Tisch' }] as JobResult['frame_captions'], keyframes_url: '/k.zip' })
     expect(names('visual_context', r)).toEqual([
       ['visual_context.txt', 'TXT', 'clip_visual_context.txt'],
       ['keyframes.zip', 'downloads.keyframes_zip', 'clip_keyframes.zip'],
     ])
-    expect(downloadsFor('visual_context', r, 'clip', t)[1].title).toBe('artifacts.download_keyframes')
   })
 
   it('offers only the keyframes ZIP when frames have no captions', () => {
@@ -118,5 +107,31 @@ describe('downloadsFor', () => {
 
   it('offers no transcript downloads for an empty transcript', () => {
     expect(downloadsFor('transcript', result({ transcript: [] }), 'clip', t)).toEqual([])
+  })
+})
+
+describe('downloadGroups', () => {
+  const tabs = [
+    { id: 'transcript' as const, label: 'Transkript' },
+    { id: 'faces' as const, label: 'Gesichter' },
+    { id: 'summary' as const, label: 'Zusammenfassung' },
+  ]
+  const rows = (r: JobResult) =>
+    downloadGroups(tabs, r, 'clip', t).map((g) => [g.id, g.label, g.items.map((i) => i.name)])
+
+  it('lists every tab that has files, in the order of the tabs', () => {
+    // The faces tab is there without a face in it, and has nothing to download.
+    const faces = { outcome: 'ok', grouped: false, truncated: false, entries: [] } as JobResult['faces']
+    expect(rows(result({ faces }))).toEqual([
+      ['transcript', 'Transkript', ['transcript.csv', 'transcript.xlsx', 'transcript.txt', 'docint.jsonl']],
+      ['summary', 'Zusammenfassung', ['summary.txt']],
+    ])
+  })
+
+  it('gives the translation a line of its own after the transcript', () => {
+    expect(rows(result({ transcript: [seg('hello')] })).slice(0, 2)).toEqual([
+      ['transcript', 'Transkript', ['transcript.csv', 'transcript.xlsx', 'transcript.txt', 'docint.jsonl']],
+      ['translation', 'results.col_translation', ['translation.txt']],
+    ])
   })
 })

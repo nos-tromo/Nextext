@@ -95,14 +95,15 @@ A tab only appears when there is something in it:
 
 ## Downloading results
 
-- The download icon with an arrow next to the tabs downloads the open tab, for
-  example as a table or as text.
-- **PDF report** in the same menu puts all results of the job into one PDF,
-  whichever tab is open. You choose the title and the sections. **Faces** are
-  included only if you select that section. If you entered a case reference under
-  **Purpose**, it is printed on every page.
-- **Download all (.zip)** saves all results of this job. The PDF report is not
+- The download icon with an arrow next to the tabs (**Download results**) opens a
+  menu with all downloads of the job. It is the same on every tab.
+- **All results (ZIP)** saves all results of this job. The PDF report is not
   part of it.
+- **PDF report** puts all results of the job into one PDF. You choose the title
+  and the sections. **Faces** are included only if you select that section. If
+  you entered a case reference under **Purpose**, it is printed on every page.
+- Under **Single results** you save one result, for example the transcript as a
+  table or as text. Click the format you want in its line.
 - Above the job list you find **Download all jobs**. **Full batch (ZIP)** holds
   the results of all finished jobs, **Combined JSONL (Document Intelligence)**
   their transcripts in one file for importing into Document Intelligence.

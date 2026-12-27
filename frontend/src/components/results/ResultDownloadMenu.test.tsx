@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 vi.mock('../../lib/download', () => ({
   downloadArtifact: vi.fn(),
@@ -7,75 +7,102 @@ vi.mock('../../lib/download', () => ({
 
 import { downloadArtifact } from '../../lib/download'
 import { ResultDownloadMenu } from './ResultDownloadMenu'
-import type { DownloadSpec } from './DownloadButtons'
+import type { DownloadGroup } from '../../lib/resultDownloads'
 
 const mockedDownload = vi.mocked(downloadArtifact)
 
-const ITEMS: DownloadSpec[] = [
-  { name: 'transcript.csv', label: 'CSV', fileName: 'clip_transcript.csv' },
-  { name: 'transcript.xlsx', label: 'XLSX', fileName: 'clip_transcript.xlsx' },
+const GROUPS: DownloadGroup[] = [
+  {
+    id: 'transcript',
+    label: 'Transcript',
+    items: [
+      { name: 'transcript.csv', label: 'CSV', fileName: 'clip_transcript.csv' },
+      { name: 'transcript.xlsx', label: 'XLSX', fileName: 'clip_transcript.xlsx' },
+    ],
+  },
+  { id: 'summary', label: 'Summary', items: [{ name: 'summary.txt', label: 'TXT', fileName: 'clip_summary.txt' }] },
 ]
+
+const mount = (props: Partial<Parameters<typeof ResultDownloadMenu>[0]> = {}) =>
+  render(<ResultDownloadMenu jobId="j1" stem="clip" groups={GROUPS} onReport={() => {}} {...props} />)
+const trigger = () => screen.getByRole('button', { name: 'Download results' })
+const item = (name: string) => screen.getByRole('menuitem', { name })
+const names = (root: HTMLElement) => within(root).getAllByRole('menuitem').map((m) => m.textContent)
 
 describe('ResultDownloadMenu', () => {
   beforeEach(() => {
     mockedDownload.mockReset()
-  })
-
-  it('opens a menu with every format of the tab', () => {
-    render(<ResultDownloadMenu jobId="j1" tabLabel="Transcript" items={ITEMS} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Download Transcript' }))
-    expect(screen.getByRole('menuitem', { name: 'CSV' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'XLSX' })).toBeInTheDocument()
-  })
-
-  it('downloads the chosen format', async () => {
     mockedDownload.mockResolvedValue(undefined)
-    render(<ResultDownloadMenu jobId="j1" tabLabel="Transcript" items={ITEMS} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Download Transcript' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'XLSX' }))
-    await waitFor(() =>
-      expect(mockedDownload).toHaveBeenCalledWith('j1', 'transcript.xlsx', 'clip_transcript.xlsx'),
-    )
   })
 
-  it('reports a failed download beside the trigger', async () => {
-    mockedDownload.mockRejectedValue(new Error('boom'))
-    const { container } = render(<ResultDownloadMenu jobId="j1" tabLabel="Transcript" items={ITEMS} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Download Transcript' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'CSV' }))
-    await waitFor(() => expect(container.querySelector('.text-danger')).not.toBeNull())
+  it('puts the whole job first, then each result with its formats', () => {
+    mount()
+    fireEvent.click(trigger())
+    expect(names(screen.getByRole('group', { name: 'Whole job' }))).toEqual(['All results (ZIP)', 'PDF report'])
+    expect(names(screen.getByRole('group', { name: 'Single results' }))).toEqual([
+      'Transcript CSV',
+      'Transcript XLSX',
+      'Summary TXT',
+    ])
   })
 
-  it('holds the trigger while a download runs', async () => {
-    mockedDownload.mockReturnValue(new Promise(() => {}))
-    render(<ResultDownloadMenu jobId="j1" tabLabel="Transcript" items={ITEMS} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Download Transcript' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'CSV' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Download Transcript' })).toBeDisabled())
+  it.each([
+    ['All results (ZIP)', 'archive.zip', 'clip_archive.zip'],
+    ['Transcript XLSX', 'transcript.xlsx', 'clip_transcript.xlsx'],
+  ])('downloads %s', async (label, artifact, fileName) => {
+    mount()
+    fireEvent.click(trigger())
+    fireEvent.click(item(label))
+    await waitFor(() => expect(mockedDownload).toHaveBeenCalledExactlyOnceWith('j1', artifact, fileName))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
-  it('ends with the report, which asks for choices instead of downloading', () => {
+  it('asks for choices instead of downloading the report', () => {
     const onReport = vi.fn()
-    render(<ResultDownloadMenu jobId="j1" tabLabel="Transcript" items={ITEMS} onReport={onReport} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Download Transcript' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['CSV', 'XLSX', 'PDF report'])
-    expect(screen.getByRole('separator')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('menuitem', { name: 'PDF report' }))
+    mount({ onReport })
+    fireEvent.click(trigger())
+    fireEvent.click(item('PDF report'))
     expect(onReport).toHaveBeenCalledOnce()
     expect(mockedDownload).not.toHaveBeenCalled()
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
-  it('offers the report alone for a tab without downloads, and is named after it', () => {
-    render(<ResultDownloadMenu jobId="j1" tabLabel="Faces" items={[]} onReport={() => {}} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Create PDF report' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['PDF report'])
+  it('leaves out the report and the single results a job does not have', () => {
+    mount({ groups: [], onReport: undefined })
+    fireEvent.click(trigger())
+    expect(names(screen.getByRole('menu'))).toEqual(['All results (ZIP)'])
+    expect(screen.queryByRole('group', { name: 'Single results' })).not.toBeInTheDocument()
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
   })
 
-  it('renders nothing for a tab without downloads or report', () => {
-    const { container } = render(<ResultDownloadMenu jobId="j1" tabLabel="Transcript" items={[]} />)
-    expect(container.firstChild).toBeNull()
+  it('moves between the formats of one result with the left and right arrows', () => {
+    mount()
+    fireEvent.click(trigger())
+    item('Transcript CSV').focus()
+    fireEvent.keyDown(item('Transcript CSV'), { key: 'ArrowRight' })
+    expect(item('Transcript XLSX')).toHaveFocus()
+    // Stops at the end of the line, as the up and down arrows do at the menu's.
+    fireEvent.keyDown(item('Transcript XLSX'), { key: 'ArrowRight' })
+    expect(item('Transcript XLSX')).toHaveFocus()
+    fireEvent.keyDown(item('Transcript XLSX'), { key: 'ArrowLeft' })
+    expect(item('Transcript CSV')).toHaveFocus()
+    fireEvent.keyDown(item('Transcript CSV'), { key: 'ArrowDown' })
+    expect(item('Transcript XLSX')).toHaveFocus()
+  })
+
+  it('reports a failed download beside the trigger', async () => {
+    mockedDownload.mockRejectedValue(new Error('boom'))
+    const { container } = mount()
+    fireEvent.click(trigger())
+    fireEvent.click(item('Transcript CSV'))
+    await waitFor(() => expect(container.querySelector('.text-danger')).not.toBeNull())
+  })
+
+  it('holds the trigger while a download runs', async () => {
+    mockedDownload.mockReturnValue(new Promise(() => {}))
+    mount()
+    fireEvent.click(trigger())
+    fireEvent.click(item('Transcript CSV'))
+    await waitFor(() => expect(trigger()).toBeDisabled())
   })
 })
