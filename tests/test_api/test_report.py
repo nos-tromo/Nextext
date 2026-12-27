@@ -681,12 +681,12 @@ def _paginate(state: JobState) -> Any:
 
 
 def test_the_pdf_justifies_transcript_translation_and_captions() -> None:
-    """Every line but a text's last reaches the right edge."""
+    """Every line but a text's last reaches the right edge, unless one long word fills it: nothing there to stretch."""
     state = _long_state(frame_captions=[FrameCaption(time_sec=1.0, caption=_LONG_TEXT)])
     document = _paginate(state)
 
     for css_class in ("t-text", "src"):
-        inner = [line for block in _lines(document, css_class) for line in block[:-1]]
+        inner = [line for block in _lines(document, css_class) for line in block[:-1] if " " in line[0].strip()]
         assert len(inner) > 2, css_class
         assert max(right for _, _, right in inner) < 0.5, css_class
     assert len(_lines(document, "t-translation")[0]) > 2
