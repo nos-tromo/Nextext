@@ -108,10 +108,11 @@ async function parse<T>(res: Response): Promise<T> {
  * {@link SIGNED_OUT_STATUS} when the gateway's sign-in page answered.
  *
  * @param path - Path relative to {@link API_BASE}.
+ * @param init - Fetch options, for a request that is not a plain `GET`.
  * @returns The successful response, its body unread.
  */
-export async function apiFetch(path: string): Promise<Response> {
-  const res = await apiRequest(path)
+export async function apiFetch(path: string, init?: ApiRequestInit): Promise<Response> {
+  const res = await apiRequest(path, init)
   if (!res.ok) throw await errorFrom(res)
   return res
 }

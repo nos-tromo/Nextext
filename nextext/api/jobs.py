@@ -83,7 +83,7 @@ from nextext.core.face_extraction import FacesResult
 from nextext.core.inference_errors import InferenceUnreachable, find_inference_outage
 from nextext.core.inference_trace import cache_scope, correlate
 from nextext.core.keyframes import extract_keyframe_samples
-from nextext.core.outcomes import FailureCode, SkipReason, skip_reason_text
+from nextext.core.outcomes import Coverage, FailureCode, SkipReason, skip_reason_text
 from nextext.utils.audit_event import Actor, AuditEmitter, Target
 from nextext.utils.env_cfg import FacesMode, load_job_concurrency, load_media_grant_ttl, load_visual_summary_env
 from nextext.utils.log_cfg import error_label, exception_frames
@@ -608,6 +608,8 @@ def _run_pipeline_blocking(state: JobState, push_event: PushEvent) -> dict[str, 
         "faces": opts.faces,
     }
     total_stages = len(PIPELINE_STAGE_LABELS)
+    # Internal, for the report: how much of its input each analysis judged.
+    coverage: dict[str, Coverage] = {}
 
     def _notify(stage_index: int) -> None:
         """Emit a ``stage_started`` event for the given stage.
@@ -815,7 +817,10 @@ def _run_pipeline_blocking(state: JobState, push_event: PushEvent) -> dict[str, 
         if file_opts["hate_speech"] and captions:
             _notify(STAGE_HATE_SPEECH)
             with audit.stage(FRAME_HATE_SPEECH_STAGE) as notes:
-                frame_findings = frame_hate_speech_pipeline(captions, inference_pipeline=_ensure_inference())
+                frame_coverage = coverage["hate_speech_frames"] = Coverage()
+                frame_findings = frame_hate_speech_pipeline(
+                    captions, inference_pipeline=_ensure_inference(), coverage=frame_coverage
+                )
                 notes.result("chat", frames=len(captions))
             _complete(STAGE_HATE_SPEECH, {"flagged": len(frame_findings)})
         return {
@@ -825,6 +830,7 @@ def _run_pipeline_blocking(state: JobState, push_event: PushEvent) -> dict[str, 
             "named_entities": None,
             "wordcloud": None,
             "hate_speech_findings": frame_findings or None,
+            "coverage": coverage,
             "resolved_src_lang": file_opts["src_lang"],
             "transcript_language": transcript_language,
             "skipped": True,
@@ -871,6 +877,7 @@ def _run_pipeline_blocking(state: JobState, push_event: PushEvent) -> dict[str, 
         "named_entities": None,
         "wordcloud": None,
         "hate_speech_findings": None,
+        "coverage": coverage,
         "resolved_src_lang": file_opts["src_lang"],
         "transcript_language": transcript_language,
         "task": file_opts["task"],
@@ -884,11 +891,14 @@ def _run_pipeline_blocking(state: JobState, push_event: PushEvent) -> dict[str, 
     # Word-level analysis -----------------------------------------------------
     _notify(STAGE_WORDS)
     if file_opts["words"]:
-        with audit.stage(WORDLEVEL_STAGE):
+        with audit.stage(WORDLEVEL_STAGE) as notes:
             wc, ner, cloud = wordlevel_pipeline(
                 df,
                 normalize_language_code(transcript_language) or "en",
             )
+        for tally in notes.trace.tallies:
+            if tally.task == "ner":
+                coverage["entities"] = Coverage(total=tally.requests, judged=tally.succeeded)
         result["word_counts"] = wc
         result["named_entities"] = ner
         result["wordcloud"] = cloud
@@ -932,10 +942,17 @@ def _run_pipeline_blocking(state: JobState, push_event: PushEvent) -> dict[str, 
         # Recorded by what was judged, never by what was found: the findings
         # can amount to special categories of personal data.
         with audit.stage(HATE_SPEECH_STAGE) as notes:
+            row_coverage = coverage["hate_speech_segments"] = Coverage()
             findings = hate_speech_pipeline(
-                df=df, inference_pipeline=_ensure_inference(), src_lang=file_opts["src_lang"] or None
+                df=df,
+                inference_pipeline=_ensure_inference(),
+                src_lang=file_opts["src_lang"] or None,
+                coverage=row_coverage,
             )
-            findings += frame_hate_speech_pipeline(captions, inference_pipeline=_ensure_inference())
+            frame_coverage = coverage["hate_speech_frames"] = Coverage()
+            findings += frame_hate_speech_pipeline(
+                captions, inference_pipeline=_ensure_inference(), coverage=frame_coverage
+            )
             notes.result("chat", segments=len(df), frames=len(captions))
         result["hate_speech_findings"] = findings
         _complete(STAGE_HATE_SPEECH, {"flagged": len(findings)})

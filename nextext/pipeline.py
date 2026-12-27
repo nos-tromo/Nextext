@@ -32,7 +32,7 @@ from nextext.core.hate_speech import (
 from nextext.core.inference_errors import is_transient_inference_error
 from nextext.core.ner import extract_entities
 from nextext.core.openai_cfg import InferencePipeline
-from nextext.core.outcomes import SkipReason
+from nextext.core.outcomes import Coverage, SkipReason
 from nextext.core.sentence_segmentation import restore_sentence_segments, terminal_punctuation_ratio
 from nextext.core.transcription import ExternalWhisperTranscriber
 from nextext.core.translation import Translator
@@ -721,6 +721,8 @@ def hate_speech_pipeline(
     df: pd.DataFrame,
     inference_pipeline: InferencePipeline,
     src_lang: str | None = None,
+    *,
+    coverage: Coverage | None = None,
 ) -> list[dict[str, Any]]:
     """Detect endorsed hate speech in a transcript, judging every row in context.
 
@@ -753,6 +755,9 @@ def hate_speech_pipeline(
         inference_pipeline (InferencePipeline): Shared inference client.
         src_lang (str | None): ISO 639-1 code of the transcript language, shown
             to the model as a language name. Defaults to ``None`` (unknown).
+        coverage (Coverage | None): Filled in with the rows given and the rows
+            judged, for a caller that has to tell a clean transcript from a
+            sweep that broke off.
 
     Returns:
         list[dict]: One finding per endorsing row, in transcript order, each
@@ -872,6 +877,9 @@ def hate_speech_pipeline(
                 findings.append(finding)
         position = window.core_end
 
+    if coverage is not None:
+        coverage.total += len(lines)
+        coverage.judged += len(lines) - unclassified
     if unclassified:
         logger.warning(
             "Hate-speech detection left {} of {} segment(s) unclassified (unparseable replies, "
@@ -906,6 +914,8 @@ def _frame_start(seconds: float) -> str:
 def frame_hate_speech_pipeline(
     captions: Sequence[FrameCaption],
     inference_pipeline: InferencePipeline,
+    *,
+    coverage: Coverage | None = None,
 ) -> list[dict[str, Any]]:
     """Detect endorsed hate in what a video shows, judging each keyframe caption.
 
@@ -925,6 +935,8 @@ def frame_hate_speech_pipeline(
     Args:
         captions (Sequence[FrameCaption]): Keyframe captions in time order.
         inference_pipeline (InferencePipeline): Shared inference client.
+        coverage (Coverage | None): Filled in with the captions given and the
+            captions judged.
 
     Returns:
         list[dict]: One finding per endorsing caption, in time order, each with
@@ -989,6 +1001,9 @@ def frame_hate_speech_pipeline(
             )
         position += 1
 
+    if coverage is not None:
+        coverage.total += len(captions)
+        coverage.judged += len(captions) - unclassified
     if unclassified:
         logger.warning(
             "Hate-speech detection left {} of {} frame caption(s) unclassified (unparseable replies, "

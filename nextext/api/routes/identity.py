@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 
-from nextext.api.identity import identity_headers_trusted, resolve_principal
+from nextext.api.identity import resolve_principal, trusted_display_name
 from nextext.api.schemas import WhoamiResponse
 
 router = APIRouter(tags=["identity"])
@@ -38,8 +38,7 @@ def get_whoami(
         WhoamiResponse: The caller's resolved principal name plus, if
             present and trusted, the gateway's decorative display name.
     """
-    display_name = request.headers.get("X-Auth-Name") if identity_headers_trusted(request) else None
-    return WhoamiResponse(username=principal, display_name=display_name)
+    return WhoamiResponse(username=principal, display_name=trusted_display_name(request))
 
 
 __all__ = ["router"]

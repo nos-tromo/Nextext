@@ -105,11 +105,21 @@ Es werden nur die Reiter angezeigt, für die Ergebnisse vorliegen:
 
 - Das Downloadsymbol mit Pfeil neben den Reitern lädt den Inhalt des geöffneten
   Reiters herunter, zum Beispiel als Tabelle oder Text.
-- **Alles herunterladen (.zip)** lädt alle Ergebnisse des Auftrags herunter.
-- **Alle Aufträge herunterladen** oberhalb der Auftragsliste bietet zwei
+- **PDF-Report** im selben Menü fasst alle Ergebnisse des Auftrags in einem PDF
+  zusammen, egal welcher Reiter geöffnet ist. Sie wählen den Titel und die
+  Abschnitte. **Gesichter** sind nur enthalten, wenn Sie den Abschnitt
+  auswählen. Haben Sie unter **Zweck** ein Aktenzeichen angegeben, steht es auf
+  jeder Seite.
+- **Alles herunterladen (.zip)** lädt alle Ergebnisse des Auftrags herunter. Der
+  PDF-Report ist nicht dabei.
+- **Alle Aufträge herunterladen** oberhalb der Auftragsliste bietet drei
   Formate: **Gesamter Batch (ZIP)** enthält die Ergebnisse aller fertigen
   Aufträge, **Kombinierte JSONL (Document Intelligence)** die Transkripte in
   einer gemeinsamen Datei für den Datenimport in Document Intelligence.
+  **PDF-Reports (ZIP)** enthält für jeden fertigen Auftrag einen PDF-Report.
+  Titel und Abschnitte wählen Sie einmal für alle. Hat eine Datei zu keinem der
+  Abschnitte ein Ergebnis, zeigt ihr Report nur die Eckdaten und den Stand der
+  Analysen.
 
 ## Zweck angeben
 

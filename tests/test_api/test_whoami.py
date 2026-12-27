@@ -97,3 +97,9 @@ def test_whoami_resolves_a_docint_style_service_call(monkeypatch: pytest.MonkeyP
         response = client.get("/api/v1/whoami", headers=headers)
     assert response.status_code == 200
     assert response.json() == {"username": "service:docint", "display_name": None}
+
+
+def test_whoami_decodes_a_display_name_with_umlauts(api_client: TestClient) -> None:
+    """The gateway sends the name as UTF-8; it is not read as latin-1."""
+    response = api_client.get("/api/v1/whoami", headers={b"X-Auth-Name": "Märta Muster".encode()})
+    assert response.json()["display_name"] == "Märta Muster"

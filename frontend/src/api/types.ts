@@ -122,6 +122,16 @@ export interface FacesResult {
   entries: FaceEntry[]
 }
 
+/** A section of the PDF report (`ReportSection` in `nextext/api/report.py`). */
+export type ReportSection = 'summary' | 'hate_speech' | 'visual_context' | 'faces' | 'words' | 'transcript'
+
+/** Body of `POST /jobs/{id}/artifacts/report.pdf`. */
+export interface ReportRequest {
+  /** Blank for the backend's default title. */
+  title: string
+  sections: ReportSection[]
+}
+
 export interface JobResult {
   transcript: TranscriptSegment[]
   transcript_language: string | null

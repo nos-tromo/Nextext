@@ -368,10 +368,13 @@ class StageNotes:
         texts: Per task, the text the task produced; recorded only as its
             SHA-256 (``ai.output_sha256``).
         counts: Per task, extra counts for the event's criteria.
+        trace: The stage's requests so far, for a caller that needs to know
+            how many were answered.
     """
 
     texts: dict[str, str] = field(default_factory=dict)
     counts: dict[str, dict[str, object]] = field(default_factory=dict)
+    trace: InferenceTrace = field(default_factory=InferenceTrace)
 
     def result(self, task: str, *, text: str | None = None, **counts: object) -> None:
         """Note a task's text output and counts.
@@ -542,8 +545,8 @@ class JobAudit:
         Yields:
             StageNotes: Where the block notes its outputs and counts.
         """
-        notes = StageNotes()
         with trace_inference() as trace:
+            notes = StageNotes(trace=trace)
             try:
                 yield notes
             except BaseException:

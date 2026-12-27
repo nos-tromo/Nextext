@@ -87,12 +87,29 @@ export const de: Strings = {
   // artifacts
   'artifacts.download_archive': 'Alles herunterladen (.zip)',
 
+  // PDF-Report (ReportDialog)
+  'report.create': 'PDF-Report erstellen',
+  'report.create_all': 'PDF-Reports erstellen',
+  'report.title': 'Titel',
+  'report.default_title': 'Auswertungsbericht',
+  'report.sections': 'Abschnitte',
+  'report.section_words': 'Entitäten und Wörter',
+  'report.case_ref': 'Das Aktenzeichen „{ref}“ aus Ihrer Zweckangabe steht auf jeder Seite.',
+  'report.no_case_ref':
+    'Es ist kein Aktenzeichen angegeben. Soll eines auf jeder Seite stehen, tragen Sie es zuerst oben in der Kopfzeile unter „Zweck“ ein.',
+  'report.applies_to_all':
+    'Titel und Abschnitte gelten für alle fertigen Aufträge. Ein Abschnitt entfällt, wo eine Datei dafür kein Ergebnis hat.',
+  'report.creating': 'Report wird erstellt…',
+  'report.creating_all': 'Reports werden erstellt…',
+  'report.submit': 'Erstellen',
+
   // downloads
   'downloads.transcript_txt': 'Transkript TXT',
   'downloads.keyframes_zip': 'Keyframes (ZIP)',
   'downloads.faces_zip': 'Gesichter (ZIP)',
   'downloads.faces_csv': 'Erkennungen (CSV)',
   'downloads.translation_txt': 'Übersetzung TXT',
+  'downloads.report_pdf': 'PDF-Report',
 
   // results (ResultPanel and its tabs)
   // Barrierefreier Name eines Download-Buttons, dessen Chip nur das Format zeigt.
@@ -200,6 +217,7 @@ export const de: Strings = {
   'jobs.no_completed_yet': 'Noch keine abgeschlossenen Aufträge',
   'jobs.combined_jsonl': 'Kombinierte JSONL (Document Intelligence)',
   'jobs.full_batch_zip': 'Gesamter Batch (ZIP)',
+  'jobs.reports_zip': 'PDF-Reports (ZIP)',
   'jobs.clear': 'Aufträge löschen',
   'jobs.clearing': 'Wird gelöscht…',
   'jobs.clear_finished': 'Abgeschlossene löschen ({count})',

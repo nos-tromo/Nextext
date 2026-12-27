@@ -21,7 +21,10 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def _handle_validation(request: Request, exc: RequestValidationError) -> JSONResponse:
-        logger.warning(f"Validation error on {request.method} {request.url.path}: {exc.errors()}")
+        # Where and why only: pydantic's error also quotes the rejected input,
+        # which can be a user's own text (a report's title, say).
+        problems = [(error["loc"], error["type"]) for error in exc.errors()]
+        logger.warning("Validation error on {} {}: {}", request.method, request.url.path, problems)
         return JSONResponse(status_code=422, content={"detail": "Invalid request."})
 
     @app.exception_handler(Exception)

@@ -97,10 +97,19 @@ A tab only appears when there is something in it:
 
 - The download icon with an arrow next to the tabs downloads the open tab, for
   example as a table or as text.
-- **Download all (.zip)** saves all results of this job.
+- **PDF report** in the same menu puts all results of the job into one PDF,
+  whichever tab is open. You choose the title and the sections. **Faces** are
+  included only if you select that section. If you entered a case reference under
+  **Purpose**, it is printed on every page.
+- **Download all (.zip)** saves all results of this job. The PDF report is not
+  part of it.
 - Above the job list you find **Download all jobs**. **Full batch (ZIP)** holds
   the results of all finished jobs, **Combined JSONL (Document Intelligence)**
   their transcripts in one file for importing into Document Intelligence.
+  **PDF reports (ZIP)** holds one PDF report for each finished job. You choose
+  the title and the sections once for all of them. If a file has no result for
+  any of the sections, its report shows only the key data and the status of the
+  analyses.
 
 ## Stating a purpose
 

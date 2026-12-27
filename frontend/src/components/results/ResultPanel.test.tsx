@@ -4,11 +4,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { JobSnapshot } from '../../api/types'
 import { ResultPanel } from './ResultPanel'
 import { useMediaPlayerStore } from '../../lib/mediaPlayerStore'
-import { downloadArtifact } from '../../lib/download'
+import { downloadArtifact, downloadReport } from '../../lib/download'
 
 vi.mock('../../lib/download', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/download')>()),
   downloadArtifact: vi.fn(async () => {}),
+  downloadReport: vi.fn(async () => {}),
 }))
 
 function mountResultPanel(jobId: string, fileName: string) {
@@ -504,7 +505,7 @@ describe('ResultPanel downloads in the header', () => {
     const names = Array.from(cluster().querySelectorAll('button')).map((b) => b.getAttribute('aria-label'))
     expect(names).toEqual(['Download Transcript', 'Open player', 'Download all (.zip)'])
     fireEvent.click(screen.getByRole('button', { name: 'Download Transcript' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['CSV', 'XLSX', 'TXT', 'JSONL'])
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['CSV', 'XLSX', 'TXT', 'JSONL', 'PDF report'])
   })
 
   it('swaps the menu when the tab changes', async () => {
@@ -515,7 +516,7 @@ describe('ResultPanel downloads in the header', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Summary' }))
     expect(within(cluster()).queryByRole('button', { name: 'Download Transcript' })).toBeNull()
     fireEvent.click(within(cluster()).getByRole('button', { name: 'Download Summary' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['TXT'])
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['TXT', 'PDF report'])
   })
 
   it("starts the next tab's downloads clean", async () => {
@@ -605,7 +606,7 @@ describe('ResultPanel faces', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Faces' }))
     fireEvent.click(within(cluster()).getByRole('button', { name: 'Download Faces' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Faces (ZIP)', 'Detections (CSV)'])
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Faces (ZIP)', 'Detections (CSV)', 'PDF report'])
   })
 
   it('offers no faces menu when no face was found', async () => {
@@ -624,5 +625,48 @@ describe('ResultPanel faces', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Transcript' })).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'Faces' })).not.toBeInTheDocument()
+  })
+})
+
+describe('the PDF report', () => {
+  function serve(overrides: Partial<JobSnapshot['result']>) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify(makeSnapshot(overrides)), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    )
+    mountResultPanel('j1', 'clip.wav')
+  }
+
+  it.each(['Transcript', 'Summary'])('opens its dialog from the download menu of the tab %s', async (tab) => {
+    serve({ summary: 'A short text.' })
+    fireEvent.click(await screen.findByRole('button', { name: tab }))
+    fireEvent.click(screen.getByRole('button', { name: `Download ${tab}` }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'PDF report' }))
+    expect(screen.getByRole('dialog', { name: 'Create PDF report' })).toBeInTheDocument()
+  })
+
+  it('is created for this job and named after its file', async () => {
+    serve({ summary: 'A short text.' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Download Transcript' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'PDF report' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(downloadReport).toHaveBeenCalledExactlyOnceWith(
+      'j1',
+      { title: 'Analysis report', sections: ['summary', 'transcript'] },
+      'clip_report.pdf',
+      expect.any(AbortSignal),
+    )
+  })
+
+  it('is not offered for a result a report could print nothing of', async () => {
+    serve({ transcript: [], faces: { outcome: 'ok', grouped: false, truncated: false, entries: [] } })
+    await screen.findByRole('button', { name: 'Faces' })
+    expect(document.querySelector('[aria-haspopup="menu"]')).toBeNull()
   })
 })

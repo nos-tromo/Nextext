@@ -5,6 +5,7 @@ import { useT } from '../../i18n/LanguageContext'
 import { describeError } from '../../api/errorMessage'
 import { resultSkipMessageKey } from '../../lib/outcomeMessages'
 import { DownloadButtons } from './DownloadButtons'
+import { ReportDialog } from './ReportDialog'
 import { ResultDownloadMenu } from './ResultDownloadMenu'
 import { TranscriptTab } from './TranscriptTab'
 import { VisualContextTab } from './VisualContextTab'
@@ -17,6 +18,8 @@ import { HateSpeechTab } from './HateSpeechTab'
 import { cn } from '../../lib/cn'
 import { useMediaPlayerStore } from '../../lib/mediaPlayerStore'
 import { downloadsFor, type ResultTabId } from '../../lib/resultDownloads'
+import { reportSections } from '../../lib/reportSections'
+import { downloadReport } from '../../lib/download'
 import { useAppConfig } from '../../hooks/useAppConfig'
 
 interface ResultPanelProps {
@@ -36,8 +39,8 @@ interface TabSpec {
  * Calls {@link useJobResult} (always enabled — the parent is responsible for
  * only mounting ResultPanel on a terminal job). Handles loading, error, null
  * result, and skipped-job states. Renders only the tabs whose data is present
- * in the result. The header carries the active tab's download menu, the player
- * and "Download all (.zip)".
+ * in the result. The header carries the active tab's download menu, which also
+ * opens the PDF report's dialog, the player and "Download all (.zip)".
  *
  * @param jobId - The job whose result to fetch and display.
  * @param fileName - The original upload filename; used to derive the stem for
@@ -47,6 +50,7 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
   const t = useT()
   const query = useJobResult(jobId, true)
   const [activeTab, setActiveTab] = useState<ResultTabId>('transcript')
+  const [reportOpen, setReportOpen] = useState(false)
   const openPlayer = useMediaPlayerStore((s) => s.open)
   // Whether "not grouped" is news: only where the deployment groups faces.
   const groupCapable = useAppConfig().data?.faces === 'group'
@@ -132,6 +136,8 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
     return skippedBanner
   }
 
+  const sections = reportSections(result)
+
   // If the current active tab is no longer available, fall back to the first one.
   const resolvedTab =
     availableTabs.find((t) => t.id === activeTab)?.id ?? availableTabs[0]?.id ?? 'transcript'
@@ -167,6 +173,7 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
             jobId={jobId}
             tabLabel={availableTabs.find((tab) => tab.id === resolvedTab)?.label ?? ''}
             items={downloadsFor(resolvedTab, result, stem, t)}
+            onReport={sections.length > 0 ? () => setReportOpen(true) : undefined}
           />
           {/* Opens the recording without jumping anywhere; the timestamps in
               the tabs below are the seek controls. Hidden when the upload is
@@ -191,6 +198,16 @@ export function ResultPanel({ jobId, fileName }: ResultPanelProps) {
           />
         </div>
       </div>
+
+      {reportOpen && (
+        <ReportDialog
+          heading={t('report.create')}
+          creatingLabel={t('report.creating')}
+          sections={sections}
+          onCreate={(request, signal) => downloadReport(jobId, request, `${stem}_report.pdf`, signal)}
+          onClose={() => setReportOpen(false)}
+        />
+      )}
 
       {/* Active tab content */}
       <div>

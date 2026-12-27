@@ -54,7 +54,27 @@ describe('ResultDownloadMenu', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Download Transcript' })).toBeDisabled())
   })
 
-  it('renders nothing for a tab without downloads', () => {
+  it('ends with the report, which asks for choices instead of downloading', () => {
+    const onReport = vi.fn()
+    render(<ResultDownloadMenu jobId="j1" tabLabel="Transcript" items={ITEMS} onReport={onReport} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Download Transcript' }))
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['CSV', 'XLSX', 'PDF report'])
+    expect(screen.getByRole('separator')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'PDF report' }))
+    expect(onReport).toHaveBeenCalledOnce()
+    expect(mockedDownload).not.toHaveBeenCalled()
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('offers the report alone for a tab without downloads, and is named after it', () => {
+    render(<ResultDownloadMenu jobId="j1" tabLabel="Faces" items={[]} onReport={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Create PDF report' }))
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['PDF report'])
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument()
+  })
+
+  it('renders nothing for a tab without downloads or report', () => {
     const { container } = render(<ResultDownloadMenu jobId="j1" tabLabel="Transcript" items={[]} />)
     expect(container.firstChild).toBeNull()
   })
